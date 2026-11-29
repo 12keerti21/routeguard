@@ -5,7 +5,7 @@ import { walk, field, lineOf, calleeName, calleeObject, args, paramsOf, stringVa
 
 const DEPTH = 4
 // reads of a path parameter: c.Param("id"), chi.URLParam(r, "id"), r.PathValue("id"), ps.ByName("id")
-export const PARAM_READ = /^(Param|Params|ParamsInt|ParamInt\w*|ParamUint\w*|ParamString|PathParam\w*|PathValue|URLParam\w*|ByName|ParamsID|GetParam)$/
+export const PARAM_READ = /^(Param|Params\w*|ParamInt\w*|ParamUint\w*|ParamString|PathParam\w*|PathValue|URLParam\w*|ByName|ParamsID|GetParam)$/
 // GORM, database/sql, sqlx, the Mongo driver and ent calls that load or change a record
 export const DB_CALL =
 	/^(First|Find|Take|Last|FindOne|FindByID|FindById|FindOneAndUpdate|FindOneAndDelete|FindOneAndReplace|UpdateOne|UpdateByID|DeleteOne|ReplaceOne|Delete|Updates|Update|UpdateColumn|UpdateColumns|Query|QueryRow|QueryContext|QueryRowContext|QueryRowx|Queryx|QueryxContext|QueryRowxContext|Exec|ExecContext|Get|GetContext|Select|SelectContext|NamedExec|NamedExecContext|UpdateOneID|DeleteOneID|Only|OnlyX|Scan|Raw)$/
@@ -19,7 +19,7 @@ const CONTEXT_GETTER = /^(Get|MustGet|GetString|GetInt\w*|GetUint\w*|GetInt64|Lo
 const IDENTITY_FN =
 	/^(get|must|current|load|from|extract|parse|require|auth|session|request)?_?(current|authed|authenticated|logged_?in|signed_?in)?_?(user|account|member|claims|principal|identity|session|caller|actor|viewer|doer)_?(id|from\w*|ctx|context|info|or\w*)?$|user_?from|claims_?from|^(user|claims|session|account)(id)?$|(user|account|member|caller)_?(id)?_?from_?(token|ctx|context|request|claims|session|jwt|header)|^(get_?)?(id|uid)_?from_?(token|ctx|context|claims|jwt|session)$/i
 // fields of the request context that hold the caller: ctx.Doer, c.Session, ctx.User
-const IDENTITY_FIELD = /^(Doer|User|CurrentUser|Session|Claims|Principal|Viewer|AuthUser|SignedUser|Actor|ContextUser|AuthedUser|LoggedUser|UserID|UserId)$/
+export const IDENTITY_FIELD = /^(Doer|User|CurrentUser|Session|Claims|Principal|Viewer|AuthUser|SignedUser|Actor|ContextUser|AuthedUser|LoggedUser|UserID|UserId)$/
 // handler parameters that carry the request, and so the caller
 export const CARRIER_TYPE = /Context|Ctx|http\.Request|context\.Context/
 const CHECK_FN = /can|authori[sz]|check|ensure|verify|assert|require|permit|allow|access|own|belong|member|guard|has[A-Z]/i

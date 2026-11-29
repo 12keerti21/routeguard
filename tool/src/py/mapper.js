@@ -802,7 +802,12 @@ export async function mapPyRoutes(root) {
 			const authenticators = lineage(cls).flatMap(c => [classAttr(c, "authentication_classes"), c.methods?.get("get_authenticators")?.node].filter(Boolean).flatMap(n => textOf(n).match(/\w*(Token|Key|Scim)\w*Auth\w*/gi) ?? []))
 			mixins.push(...authenticators)
 			const isDrf = allBases(cls).some(b => /APIView|ViewSet|GenericAPIView|Mixin$/.test(b))
-			const effective = names ?? (isDrf ? defaultPermissions : [])
+			// WgerPermission with only has_object_permission: an owner check that runs through get_object(), not a role
+			const objectLevel = n => {
+				const c = (classes.get(n) ?? [])[0]
+				return Boolean(c?.methods?.has("has_object_permission")) && !/is_staff|is_superuser|\.has_perms?\(|role|admin|groups/.test(field(c.methods.get("has_permission")?.node, "body")?.text ?? "")
+			}
+			const effective = (names ?? (isDrf ? defaultPermissions : [])).map(n => (objectLevel(n) ? "objectLevelAuth" : n))
 			return { names: [...effective, ...mixins, ...decs], public: Boolean(names && names.length && names.every(n => PUBLIC_PERMISSION.test(n))) }
 		}
 		function viewSetRoutes(cls, base, mw, anchored, file, line) {

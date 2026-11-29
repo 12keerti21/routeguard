@@ -10,7 +10,7 @@ const DB_RECEIVER = /(^|\.)(query|objects|session|db|cursor|conn|connection|coll
 export const DB_FN = /^(get_object_or_404|get_list_or_404)$/
 const RECORD_SERVICE = /^(get|find|fetch|load|read|update|edit|patch|delete|remove|destroy|archive|lookup|retrieve)_\w+/
 // the caller: request.user, current_user, g.user, get_jwt_identity(), a dependency that returns the user
-const IDENTITY_ATTR = /^(request\.user|self\.request\.user|current_user|g\.(user|current_user|project|team|workspace|tenant|account)|info\.context\.user|flask_login\.current_user|self\.user|self\.current_user|self\.current_org|current_org|g\.org|request\.org|self\.request\.org|request\.tenant)$/
+const IDENTITY_ATTR = /^(request\.user|self\.request\.user|current_user|g\.(user|current_user|project|team|workspace|tenant|account)|info\.context\.user|flask_login\.current_user|self\.user|self\.current_user|self\.current_org|current_org|g\.org|request\.org|self\.request\.org|request\.tenant|request\.project|self\.request\.project)$/
 const IDENTITY_FN = /current_?user|get_?jwt_?identity|get_?jwt|get_?current|token_?validator|decode_?(auth_?)?token|verify_?(auth_?)?token|get_?user_?from|auth_?user|logged_?in_?user|request_?user|get_?identity|authenticated_?user/i
 const IDENTITY_KEY = /user|uid|sub|account|identity|owner|member/i
 const CHECK_FN = /can_|check_object_permissions|has_object_permission|has_perm|authori[sz]|ensure_|verify_|assert_|require_|permit|allowed|owns|belongs|is_owner|is_member|has_access|check_access|check_permission/i
@@ -153,8 +153,12 @@ export function tracePy(route, requestIds = []) {
 			}
 			if (n.type !== "call") return
 			const name = callName(n)
-			const top = chainTop(n)
-			if (top !== n && n.parent?.type === "attribute") {
+			let top = chainTop(n)
+			const dbCall = c => DB_METHOD.test(callName(c)) && DB_RECEIVER.test(field(c, "function")?.text ?? "")
+			// Plan.objects.get(pk=pk).get_nutritional_values(): the query sits inside the chain, judge it there
+			const QUERYSET_API = /^(select_related|prefetch_related|order_by|values|values_list|only|defer|annotate|distinct|filter|exclude|all|first|last|count|exists|using|select_for_update|iterator|aggregate)$/
+			if (top !== n && dbCall(n) && !dbCall(top) && !QUERYSET_API.test(callName(top))) top = n
+			else if (top !== n && n.parent?.type === "attribute") {
 				// judged once, at the top of its chain
 				return
 			}

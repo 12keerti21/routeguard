@@ -33,8 +33,10 @@ export function bolaPy(route) {
 	if (/\/(hooks?|webhooks?|callbacks?|ping|acs|sso)(\/|$)/i.test(route.path) && !route.auth) return null
 	// password recovery, e-mail verification, invites: public flows by design; the rate-limit check covers them
 	if (!route.auth && /password|recover|reset|forgot|verif|confirm|activat|unsubscribe|invit|magic|signup|register/i.test(route.path)) return null
-	if (route.middleware.some(m => OBJECT_PERMISSION.test(m) && !/^IsAuthenticated/.test(m))) return null
 	const { fn, cls, action } = route.py
+	// object permissions run in get_object(); Plan.objects.get(pk=pk) in an action walks past them
+	const bypassesObjectCheck = fn?.node && !/get_object\(/.test(fn.node.text) && /\.objects\.get\(|get_object_or_404\(\s*[A-Z]\w*\s*,/.test(fn.node.text)
+	if (route.middleware.some(m => OBJECT_PERMISSION.test(m) && !/^IsAuthenticated/.test(m)) && !bypassesObjectCheck) return null
 	const write = ["PUT", "PATCH", "DELETE"].includes(route.method)
 	const finding = (at, message) => ({
 		rule: "BOLA",

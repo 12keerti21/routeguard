@@ -13,6 +13,7 @@ import { misconfig } from "../src/rules/misconfig.js"
 import { inventory } from "../src/rules/inventory.js"
 import { businessFlow } from "../src/rules/businessFlow.js"
 import { consumption } from "../src/rules/consumption.js"
+import { userListing } from "../src/rules/userListing.js"
 import { verify } from "../src/verify.js"
 import { mapGoRoutes } from "../src/go/mapper.js"
 import { GO_RULES } from "../src/go/rules.js"
@@ -21,10 +22,10 @@ import { mapPyRoutes } from "../src/py/mapper.js"
 import { PY_RULES } from "../src/py/rules.js"
 import { pyAppRules } from "../src/py/app.js"
 
-const RULES = [bola, bfla, massAssignment, dataExposure, ssrf, rateLimit, businessFlow]
+const RULES = [bola, bfla, massAssignment, dataExposure, ssrf, rateLimit, businessFlow, userListing]
 // Go handlers get their own code checks; the path-only checks are shared
-const RULES_GO = [...GO_RULES, bfla, rateLimit, businessFlow]
-const RULES_PY = [...PY_RULES, bfla, rateLimit, businessFlow]
+const RULES_GO = [...GO_RULES, bfla, rateLimit, businessFlow, userListing]
+const RULES_PY = [...PY_RULES, bfla, rateLimit, businessFlow, userListing]
 const PY_FIX = {
 	RATE_LIMIT: "Add a limiter keyed on the caller and the account, e.g. Flask-Limiter, slowapi or DRF throttle classes, on this route.",
 	BUSINESS_FLOW: "Limit per account and per device (Flask-Limiter, slowapi, DRF throttling), add a captcha or a queue for the flow, and alert on bursts.",

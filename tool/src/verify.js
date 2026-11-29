@@ -7,6 +7,10 @@ import { runProbes } from "./probes.js"
 
 const WRITE = new Set(["PUT", "PATCH", "DELETE", "POST"])
 const OK = status => status >= 200 && status < 300
+// path parameters that name something public rather than pick a private record
+const PUBLIC_KEY = /^(username|user_?name|owner|org|org_?name|name|slug|login|handle|lang|locale)$/i
+// routes about the caller's own account
+const SELF_PATH = /^(\/api(\/v\d+)?)?\/(user|me|my|self|account)(\/|$)/i
 const DENIED = status => [401, 403, 404].includes(status)
 
 // "${JUICE_PASSWORD}" in the config reads the environment, so passwords stay out of the file
@@ -19,12 +23,20 @@ function expand(value) {
 
 const pick = (object, dotted) => dotted.split(".").reduce((o, k) => o?.[k], object)
 
+// http://host/api/v1 + /repos/x keeps /api/v1; a path that already starts with it is not doubled
+export function joinUrl(baseUrl, path) {
+	const base = new URL(baseUrl)
+	const prefix = base.pathname.replace(/\/$/, "")
+	const full = prefix && path.startsWith("/") && path !== prefix && !path.startsWith(`${prefix}/`) ? prefix + path : path
+	return new URL(full, base)
+}
+
 export async function call(baseUrl, method, path, headers = {}, body, timeoutMs) {
 	const form = body instanceof URLSearchParams
 	const controller = new AbortController()
 	const timer = setTimeout(() => controller.abort(), timeoutMs)
 	try {
-		const res = await fetch(new URL(path, baseUrl), {
+		const res = await fetch(joinUrl(baseUrl, path), {
 			method,
 			headers: { accept: "application/json", ...(body ? { "content-type": form ? "application/x-www-form-urlencoded" : "application/json" } : {}), ...headers },
 			body: body ? (form ? String(body) : JSON.stringify(body)) : undefined,
@@ -187,6 +199,7 @@ function fillPath(route, params, overrides) {
 // called operator-only (BFLA), reads always, writes only when asked
 function candidates(routes, findings, allowWrites) {
 	const flagged = new Map(findings.map(f => [f.route, f.rule]))
+	const crossParent = new Set(findings.filter(f => /cross-parent/.test(f.owasp ?? "")).map(f => f.route))
 	const seen = new Set()
 	return routes.filter(r => {
 		const key = `${r.method} ${r.path}`
@@ -198,7 +211,7 @@ function candidates(routes, findings, allowWrites) {
 		if (!takesId && !operator) return false
 		seen.add(key)
 		return true
-	}).map(r => ({ route: r, staticRule: flagged.get(`${r.method} ${r.path}`) ?? null }))
+	}).map(r => ({ route: r, staticRule: flagged.get(`${r.method} ${r.path}`) ?? null, crossParent: crossParent.has(`${r.method} ${r.path}`) }))
 }
 
 // owner: the user who owns the ids in the config · other: a second ordinary user · anonymous: no credentials
@@ -222,7 +235,7 @@ export async function verify({ routes, findings, baseUrl, config, allowWrites = 
 
 	const results = []
 	const answers = []
-	for (const { route, staticRule } of candidates(routes, findings, allowWrites)) {
+	for (const { route, staticRule, crossParent } of candidates(routes, findings, allowWrites)) {
 		const found = perRoute.get(route.path) ?? { values: {}, sources: {} }
 		const { path, missing } = fillPath(route, { ...found.values, ...params }, settings.routes ?? {})
 		const key = `${route.method} ${route.path}`
@@ -246,6 +259,26 @@ export async function verify({ routes, findings, baseUrl, config, allowWrites = 
 		if (verdict.verdict === "CONFIRMED" && /owner's data/.test(verdict.reason) && shared.length)
 			verdict = { verdict: "INCONCLUSIVE", reason: `the other user can also list :${shared.map(d => d.param).join(", :")}, so reading it may be allowed; give an id only the owner has` }
 		results.push({ route: key, path: url, staticRule, ...verdict, status: { owner: owner?.status, other: other.status, anonymous: anonymous.status } })
+		// cross-parent: the other user keeps the owner's child id but puts their own parent in the URL,
+		// where their role holds (users.other.params: { "reponame": "mine", "index": "1" })
+		const ownParents = settings.users?.other?.params
+		if (crossParent && ownParents) {
+			const child = route.path.match(/[:{](\w+)/g).at(-1).slice(1)
+			const { path: crossPath } = fillPath(route, { ...found.values, ...params, ...ownParents, [child]: { ...found.values, ...params }[child] }, {})
+			const crossUrl = prefix + crossPath
+			const crossed = await call(baseUrl, method, crossUrl, headers.other(method, crossUrl), body, timeoutMs)
+			const reached = OK(crossed.status) && (WRITE.has(method) || (owner && sameObject(owner, crossed)))
+			results.push({
+				route: `${key} (cross-parent)`,
+				path: crossUrl,
+				staticRule,
+				verdict: reached ? "CONFIRMED" : OK(crossed.status) ? "INCONCLUSIVE" : "PROTECTED",
+				reason: reached
+					? "another user reached the owner's record through a parent of their own in the URL"
+					: OK(crossed.status) ? "the other user got an answer through their own parent; compare it by hand" : `refused through the other user's own parent (${crossed.status})`,
+				status: { other: crossed.status }
+			})
+		}
 	}
 	// probe urls carry the prefix, like the answers above
 	const fill = route => {
@@ -266,6 +299,11 @@ function judge(route, staticRule, owner, other, anonymous, path) {
 	const takesId = /[:{]/.test(route.path)
 
 	if (OK(anonymous.status) && (!takesId || (owner && OK(owner.status) && sameObject(owner, anonymous)))) {
+		// a list or index read with no static finding, or one keyed only by a public name (/packages/{username},
+		// /licenses/{name}) that everyone gets alike: the login may be optional. The owner's record by id stays confirmed
+		const byPublicName = (route.path.match(/[:{](\w+)/g) ?? []).every(p => PUBLIC_KEY.test(p.slice(1))) && sameObject(owner ?? anonymous, other)
+		if (route.auth && !staticRule && !WRITE.has(route.method) && (!takesId || byPublicName))
+			return { verdict: "PUBLIC", reason: "answers without credentials although the code seems to ask for a login (optional sign-in?); confirm it is meant to be public" }
 		if (route.auth) return { verdict: "CONFIRMED", reason: "the code expects a login, but it answers without any credentials" }
 		if (staticRule) return { verdict: "CONFIRMED", reason: "anyone can reach it, with no credentials" }
 		return { verdict: "PUBLIC", reason: "open to anyone and the code asks for no login; confirm it is meant to be public" }
@@ -279,6 +317,9 @@ function judge(route, staticRule, owner, other, anonymous, path) {
 			return { verdict: "INCONCLUSIVE", reason: "both users got the same empty answer; give the owner's record some data to compare" }
 		return { verdict: "CONFIRMED", reason: "another user got the owner's data" }
 	}
+	// PUT /user/following/{name}, POST …/login: the caller acts on their own account, so acceptance proves nothing
+	if (!owner && OK(other.status) && (SELF_PATH.test(route.path) || /\/(log_?in|sign_?in|token)$/i.test(route.path)))
+		return { verdict: "PROTECTED", reason: "the write acts on the caller's own account" }
 	if (!owner && OK(other.status)) return { verdict: "CONFIRMED", reason: "another user's write was accepted" }
 	if (!takesId && OK(other.status) && staticRule) return { verdict: "CONFIRMED", reason: "an ordinary user reaches this operator route" }
 	if (owner && OK(other.status)) return { verdict: "PROTECTED", reason: "another user got different data (likely their own)" }
