@@ -272,3 +272,52 @@ either way.
 **Coverage gaps.** Parse Server registers its routes through its own router classes, so only 5 are
 mapped, and PocketBase routes lack their `/api` prefix. Findings on those two apps cover only the
 routes routeguard maps.
+
+## 8. Published advisories: does routeguard find the real bug?
+
+The tables above count findings. This one asks the question a buyer asks: given a real,
+published authorisation bug, does routeguard point at it? We took 20 GitHub Security Advisories
+(CWE-639, 862, 863, 285) from 9 open-source apps in languages routeguard reads, checked out the
+code just before each fix, scanned it, and looked for a finding on the vulnerable route.
+
+| Advisory | App | Bug | Result |
+|---|---|---|---|
+| [GHSA-jj5m-h57j-5gv7](https://github.com/advisories/GHSA-jj5m-h57j-5gv7) | Gogs | Cross-repository comment edit and delete | **Found** (HIGH, cross-parent BOLA) |
+| [GHSA-qm72-8prh-g92x](https://github.com/advisories/GHSA-qm72-8prh-g92x) | Gitea | Tracked-time delete not scoped to the issue | **Found** (HIGH, cross-parent BOLA) |
+| [GHSA-g8gc-6c4h-jg86](https://github.com/advisories/GHSA-g8gc-6c4h-jg86) | wger | `nutritional_values` reads any user's plan | **Found** (MEDIUM BOLA) |
+| [GHSA-x3vf-mgxj-7785](https://github.com/advisories/GHSA-x3vf-mgxj-7785) | Lemur | Non-admin role members rewrite roles | **Found** (HIGH BOLA) |
+| [GHSA-w8jj-cwmc-wgq2](https://github.com/advisories/GHSA-w8jj-cwmc-wgq2) | Ech0 | System logs readable by non-admins | **Found** (HIGH BFLA) |
+| [GHSA-m983-7426-5hrj](https://github.com/advisories/GHSA-m983-7426-5hrj) | Ech0 | Public `/api/allusers` | **Found** (MEDIUM data exposure) |
+| [GHSA-cv22-72px-f4gh](https://github.com/advisories/GHSA-cv22-72px-f4gh) | Gogs | Cross-repository label change | Near: label reads flagged, not the write |
+| [GHSA-cj9g-27ph-4cgv](https://github.com/advisories/GHSA-cj9g-27ph-4cgv) | wger | Routine logs readable by others | Near: LOW, by route name only |
+| [GHSA-8jcj-g9f4-qx42](https://github.com/advisories/GHSA-8jcj-g9f4-qx42), [GHSA-8p44-g572-557h](https://github.com/advisories/GHSA-8p44-g572-557h), [GHSA-99m2-qwx6-2w6f](https://github.com/advisories/GHSA-99m2-qwx6-2w6f) | memos | Reactions, attachments, identity providers | Missed: gRPC services, not HTTP routes |
+| [GHSA-f95f-77jx-fcjc](https://github.com/advisories/GHSA-f95f-77jx-fcjc), [GHSA-jfmm-mjcp-8wq2](https://github.com/advisories/GHSA-jfmm-mjcp-8wq2), [GHSA-mr3j-p26x-72x4](https://github.com/advisories/GHSA-mr3j-p26x-72x4) | Vikunja | Link shares, attachments, comments | Missed: one generic handler, checks in model `CanRead` methods |
+| [GHSA-p9f5-h3rx-j5qw](https://github.com/advisories/GHSA-p9f5-h3rx-j5qw) | Gogs | Attachment download skips repository access | Missed: public UUID link, treated as intended |
+| [GHSA-xppv-4jrx-qf8m](https://github.com/advisories/GHSA-xppv-4jrx-qf8m) | wger | `permission_required` set without the mixin that enforces it | Missed |
+| [GHSA-4h97-p9wq-chqj](https://github.com/advisories/GHSA-4h97-p9wq-chqj) | Lemur | Ownership check runs only on one branch | Missed: path-sensitive |
+| [GHSA-3vf6-64vr-3g56](https://github.com/advisories/GHSA-3vf6-64vr-3g56) | Open WebUI | Tasks cancelled before the ownership check | Missed: side effect before the check |
+| [GHSA-fwcm-rqvw-j3p7](https://github.com/advisories/GHSA-fwcm-rqvw-j3p7), [GHSA-8ghr-w65f-j3qr](https://github.com/advisories/GHSA-8ghr-w65f-j3qr) | FUXA | Guest access, operator-to-admin scheduler | Missed: runtime-mode and role semantics |
+
+**Result: 6 of 20 found, 2 near, 12 missed.** Before this round routeguard found 2 (Lemur, Ech0
+logs). The round added three general checks, each tested on the fixed versions and on the 61
+earlier apps:
+
+- **Cross-parent BOLA (Go).** Under `/repos/:owner/:repo/comments/:id`, the role is checked on the
+  repository in the URL, but the comment is loaded by its own id and never tied to that repository.
+  Gitea and Gogs flag only the advisory routes; their fixed versions flag nothing.
+- **DRF object permissions skipped.** A permission class with only `has_object_permission` runs
+  through `get_object()`; `Plan.objects.get(pk=pk)` in an action walks past it.
+- **Open user lists.** `GetAllUsers()` behind no login. It also finds VAmPI's documented
+  `GET /users/v1` leak.
+
+What a static tool cannot see here: checks that depend on runtime state (Lemur, FUXA), side effects
+ordered before the check (Open WebUI), and authorisation inside generic model methods (Vikunja).
+gRPC services (memos) are outside routeguard's scope. These are the cases `routeguard verify`
+against a running app is for.
+
+**Confirmed live.** Against Gitea 1.25.4 in Docker, `routeguard verify --allow-writes` with two
+users replayed the tracked-time finding: a collaborator removed from a private repository deleted
+their old time entry through their own repository's URL (204), while the direct URL refused (404).
+On 1.25.5 the same request is refused (404). Across all 725 replayed requests that was the only
+CONFIRMED verdict; public package indexes and the caller's own `/user/…` writes are no longer
+reported as leaks.

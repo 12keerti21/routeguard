@@ -108,6 +108,10 @@ npx routeguard-cli verify ./my-api --base-url http://localhost:3000 --config ver
   for no login), **PROTECTED** (the other user was refused), **INCONCLUSIVE**, **SKIPPED** (no id given).
 - Reads only by default. `--allow-writes` also replays PUT, PATCH, DELETE and POST: use a disposable
   test environment.
+- **Cross-parent findings.** For a route like `/repos/:owner/:repo/comments/:id`, give the other user
+  parents of their own: `"other": { …, "params": { "owner": "bob", "repo": "bobs-repo" } }`. The other
+  user then requests the owner's comment id under their own repository, where their role holds, and a
+  success is confirmed.
 
 **Logins with several steps, one-time codes and DPoP.** A user's `login` can be a list of steps: each
 can `save` values from its answer for the next step (`{{name}}`), and `{{prompt:label}}` asks for a
