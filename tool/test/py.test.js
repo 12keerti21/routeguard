@@ -105,6 +105,13 @@ test("django: SCIM token authenticators, SAML ACS callbacks and a library querys
 	assert.ok(!has("BOLA", "DELETE /settings/apps/{pk}/disable"), "super().get_queryset() from oauth2_provider")
 })
 
+test("drf: an object-level permission does not cover a query that skips get_object()", async () => {
+	const { byRoute, has } = await scan("objperm")
+	assert.equal(byRoute.get("GET /plan/{pk}/values").role, false, "has_object_permission alone is an owner check, not a role")
+	assert.ok(has("BOLA", "GET /plan/{pk}/values"), "Plan.objects.get(pk=pk).nutritional_values()")
+	assert.ok(!has("BOLA", "GET /plan/{pk}/summary"), "self.get_object() runs the object permission")
+})
+
 test("a directory with no Python files maps no Python routes", async () => {
 	assert.equal((await mapPyRoutes(new URL("./fixtures/app", import.meta.url).pathname)).length, 0)
 })

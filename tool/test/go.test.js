@@ -121,3 +121,12 @@ test("a directory with no Go files maps no Go routes", async () => {
 	const routes = await mapGoRoutes(new URL("./fixtures/app", import.meta.url).pathname)
 	assert.equal(routes.length, 0)
 })
+
+test("cross-parent: a child loaded by its own id under a parent the checks run on", async () => {
+	const { findings } = await scan("parents")
+	const cross = route => findings.find(f => f.route === route && /cross-parent/.test(f.owasp))
+	assert.equal(cross("DELETE /api/repos/:owner/:repo/comments/:id").severity, "HIGH", "poster or admin of the URL's repository")
+	assert.equal(cross("DELETE /api/repos/:owner/:repo/issues/:index/times/:id").severity, "HIGH", "the issue is the URL's, the tracked time is not tied to it")
+	assert.equal(cross("DELETE /api/repos/:owner/:repo/checked/:id"), undefined, "issue := GetIssueByID(comment.IssueID); issue.RepoID != repo")
+	assert.equal(cross("GET /api/repos/:owner/:repo/hooks/:id/deliveries"), undefined, "GetRepoHook(repo.ID, hookID) checked the id once")
+})

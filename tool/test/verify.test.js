@@ -2,11 +2,13 @@ import { test, before, after } from "node:test"
 import assert from "node:assert/strict"
 import http from "node:http"
 import { createHash, createPublicKey, verify as verifySignature } from "node:crypto"
-import { verify } from "../src/verify.js"
+import { verify, joinUrl } from "../src/verify.js"
 
 // a tiny app with one route of each kind; tokens "token-a" (owner of note 1) and "token-b"
 const TOKENS = { "Bearer token-a": "a", "Bearer token-b": "b" }
 const NOTES = { 1: { id: 1, owner: "a", text: "a's note" } }
+const REPOS = { ra: "a", rb: "b" }
+const REPO_NOTES = { 5: { repo: "ra" } }
 
 const server = http.createServer((req, res) => {
 	const user = TOKENS[req.headers.authorization]
@@ -29,6 +31,15 @@ const server = http.createServer((req, res) => {
 	if (req.url.startsWith("/open/")) return send(200, { id, title: "public" })
 	if (req.url.startsWith("/forgot-auth/")) return send(200, NOTES[id])
 	if (req.url.startsWith("/achievements/")) return user ? send(200, { userId: id, courses: [], paths: [] }) : send(401, {})
+	// a repository owner can delete any note through their own repository; /safe/ checks the note's repository
+	const repoNote = req.url.match(/^\/repos\/(\w+)\/(notes|safe)\/(\d+)$/)
+	if (req.method === "DELETE" && repoNote) {
+		const [, repo, kind, noteId] = repoNote
+		if (REPOS[repo] !== user) return send(404, {})
+		if (kind === "safe" && REPO_NOTES[noteId]?.repo !== repo) return send(404, {})
+		return send(204, {})
+	}
+	if (req.method === "PUT" && req.url.startsWith("/user/following/")) return user ? send(204, {}) : send(401, {})
 	if (req.url === "/admin/stats") return user ? send(200, { users: 2, at: Date.now() }) : send(401, {})
 	if (req.url === "/admin/protected") return user === "a" ? send(200, {}) : send(403, {})
 	send(404, {})
@@ -171,4 +182,31 @@ test("DPoP users sign in through a two-step login and send a valid proof on ever
 	} finally {
 		dpopServer.close()
 	}
+})
+
+test("a cross-parent finding is replayed with the other user's own parent in the URL", async () => {
+	const crossRoutes = [route("DELETE", "/repos/:repo/notes/:id"), route("DELETE", "/repos/:repo/safe/:id"), route("PUT", "/user/following/:name")]
+	const crossFindings = [
+		{ rule: "BOLA", route: "DELETE /repos/:repo/notes/:id", owasp: "API1:2023 Broken Object Level Authorization (cross-parent)" },
+		{ rule: "BOLA", route: "DELETE /repos/:repo/safe/:id", owasp: "API1:2023 Broken Object Level Authorization (cross-parent)" }
+	]
+	const crossConfig = {
+		users: {
+			owner: { headers: { authorization: "Bearer token-a" } },
+			other: { headers: { authorization: "Bearer token-b" }, params: { repo: "rb" } }
+		},
+		params: { repo: "ra", id: "5", name: "a" }
+	}
+	const results = Object.fromEntries((await verify({ routes: crossRoutes, findings: crossFindings, baseUrl, config: crossConfig, allowWrites: true })).map(r => [r.route, r]))
+	assert.equal(results["DELETE /repos/:repo/notes/:id"].verdict, "PROTECTED", "the other user is refused on the owner's repository")
+	assert.equal(results["DELETE /repos/:repo/notes/:id (cross-parent)"].verdict, "CONFIRMED", "but reaches the note through their own")
+	assert.equal(results["DELETE /repos/:repo/notes/:id (cross-parent)"].path, "/repos/rb/notes/5")
+	assert.equal(results["DELETE /repos/:repo/safe/:id (cross-parent)"].verdict, "PROTECTED")
+	assert.equal(results["PUT /user/following/:name"].verdict, "PROTECTED", "following someone acts on the caller's own account")
+})
+
+test("a base URL with a path keeps it, without doubling it", () => {
+	assert.equal(joinUrl("http://h/api/v1", "/repos/x").href, "http://h/api/v1/repos/x")
+	assert.equal(joinUrl("http://h/api/v1", "/api/v1/repos/x").href, "http://h/api/v1/repos/x")
+	assert.equal(joinUrl("http://h", "/repos/x").href, "http://h/repos/x")
 })

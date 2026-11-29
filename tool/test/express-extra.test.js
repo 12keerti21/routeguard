@@ -6,11 +6,12 @@ import { mapRoutes } from "../src/mapper.js"
 import { bola } from "../src/rules/bola.js"
 import { bfla } from "../src/rules/bfla.js"
 import { misconfig } from "../src/rules/misconfig.js"
+import { userListing } from "../src/rules/userListing.js"
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures/express-extra")
 const routes = mapRoutes(root)
 const byRoute = new Map(routes.map(r => [`${r.method} ${r.path}`, r]))
-const findings = [...routes.flatMap(r => [bola, bfla].map(rule => rule(r)).filter(Boolean)), ...misconfig(root)]
+const findings = [...routes.flatMap(r => [bola, bfla, userListing].map(rule => rule(r)).filter(Boolean)), ...misconfig(root)]
 const find = (rule, route) => findings.find(f => f.rule === rule && f.route === route)
 const decorated = mapRoutes(path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures/decorators"))
 const get = key => decorated.find(r => `${r.method} ${r.path}` === key)
@@ -77,4 +78,9 @@ test("decorator options name a right, open a route, or are switched off", () => 
 	assert.equal(get("GET /api/admin/config/public").auth, false, "@Authenticated({ public: true })")
 	assert.equal(found("BFLA", "POST /api/admin/config/reset").severity, "HIGH", "admin: false is no role check")
 	assert.equal(found("BFLA", "POST /api/internal/:baseId"), undefined, "this.checkAcl(req)")
+})
+
+test("an open route that lists every user", () => {
+	assert.equal(find("DATA_EXPOSURE", "GET /allusers").severity, "MEDIUM")
+	assert.equal(find("DATA_EXPOSURE", "GET /me/users"), undefined, "behind a login")
 })

@@ -39,6 +39,8 @@ app.post("/projects/:id/config", auth, (req, res) => res.json({}))
 app.post("/admin/maintenance/login", (req, res) => res.json({}))
 app.get("/system/liveness", (req, res) => res.send("ok"))
 app.get("/public/config", (req, res) => res.json({}))
+app.get("/allusers", async (req, res) => res.json(await userService.getAllUsers()))
+app.get("/me/users", auth, async (req, res) => res.json(await userService.getAllUsers()))
 
 // a route registered in a return statement is still a route
 function mountPages(webRouter) {
