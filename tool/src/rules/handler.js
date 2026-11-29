@@ -122,8 +122,8 @@ export function readsIdentity(fn) {
 	return names.size > 0 || contains(fn.body)
 }
 
-const ROLE_CALL = /^(require|assert|ensure|check|verify)_?(admin|role|permission|staff|owner)|^is_?(admin|staff|owner)$|^has_?(role|permission)|^authori[sz]e$|^can[A-Z]/i
-const ROLE_FIELD = /^(is_?admin|admin|role|roles|permissions?|is_?staff)$/i
+const ROLE_CALL = /^(require|assert|ensure|check|verify)_?(admin|role|permission|staff|owner|acl|access)|^is_?(admin|staff|owner)$|^has_?\w*(role|permission)|^authori[sz]e$|^can[A-Z]/i
+const ROLE_FIELD = /^(is_?admin|(super_?)?admin|role|roles|permissions?|is_?staff)$/i
 
 // a role checked inside the handler: requireAdmin(req, res), if (req.user.role !== "admin")
 export function checksRoleInline(fn) {

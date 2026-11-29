@@ -28,7 +28,7 @@ const SOURCE = /\.(c|m)?(j|t)s$/
 // requireGroupMemberManagement, ensureProjectAccess, checkOwner: a named check on a right, not on login
 // scimAuth: a provisioning token only the identity provider holds
 const ROLE =
-	/admin|role|scim|permission|owner|rbac|acl|can[A-Z]|scope|^is_?(?!auth|logged|signed|valid|verified)[a-z]+$|^(require|ensure|check|assert|verify)_?\w*(manag|access|member|owner|permission|role|staff|privilege|collaborat)/i
+	/admin|role|scim|infra_?token|permission|owner|rbac|acl|can[A-Z]|scope|^is_?(?!auth|logged|signed|valid|verified)[a-z]+$|^(require|ensure|check|assert|verify)_?\w*(manag|access|member|owner|permission|role|staff|privilege|collaborat)/i
 // auth('manageUsers'), permit('editor'): a guard called with the right it demands
 const PERMISSION_CALL = /(^|\.)(auth|authori[sz]e|permit|allow|can|requires?|guard)\((?!\))/i
 // matched against a function's own name: isAuthenticated, checkAuth, auth.jwt, verifyToken, apiAuth
@@ -234,6 +234,7 @@ function scanFile(file) {
 		defaultExport: null,
 		createsApp: false,
 		functions: new Map(),
+		wrapped: new Map(),
 		frameworks: new Set()
 	}
 	if (!ast) return result
@@ -255,6 +256,8 @@ function scanFile(file) {
 	walk(ast, node => {
 		if ((node.type === "ReturnStatement" || node.type === "AwaitExpression") && isCallNode(node.argument)) consumed.add(node.argument)
 		if (isMemberNode(node) && ["then", "catch", "finally"].includes(node.property?.name) && isCallNode(node.object)) consumed.add(node.object)
+		// { addConfig: config => restApi.post("/onboarding/config", config) }: an API client's method table
+		if (node.type === "ObjectProperty" && node.value?.type === "ArrowFunctionExpression" && isCallNode(node.value.body)) consumed.add(node.value.body)
 	})
 	const chainRoot = object => {
 		const root = chainRootNode(object)
@@ -325,6 +328,9 @@ function scanFile(file) {
 				for (const p of node.id.properties)
 					if (p.value?.type === "Identifier") result.named.set(p.value.name, { file: target, name: p.key.name })
 		}
+		// const controller = wrapController(rawController): the module's functions behind a wrapper
+		if (node.type === "VariableDeclarator" && node.id.type === "Identifier" && isCallNode(node.init) && node.init.callee.name !== "require" && node.init.arguments.length === 1 && node.init.arguments[0].type === "Identifier")
+			result.wrapped.set(node.id.name, node.init.arguments[0].name)
 		// import users from "./users" and import { getUser } from "./users"
 		if (node.type === "ImportDeclaration") {
 			const target = resolveModule(file, node.source.value)
@@ -444,10 +450,23 @@ function decoratorMiddleware(decorators) {
 			out.push(...flattenMiddleware(d.expression.arguments.map(a => (a.type === "NewExpression" ? a.callee : a))))
 			continue
 		}
+		if (decoratorOption(d, "public")) continue
 		const label = nameOf(d.expression)
 		if (label) out.push(label)
+		// @Authenticated({ admin: true }), @Auth({ permission: Permission.AdminRead }): the options name a right
+		if (["admin", "role", "roles", "permission", "permissions"].some(k => decoratorOption(d, k))) out.push("requireRole")
 	}
 	return out
+}
+
+// the value of a key in a decorator's options object, unless it is false
+function decoratorOption(d, key) {
+	if (!isCallNode(d.expression)) return null
+	for (const arg of d.expression.arguments) {
+		const value = arg.type === "ObjectExpression" && arg.properties.find(p => p.key?.name === key)?.value
+		if (value && !(value.type === "BooleanLiteral" && !value.value)) return value
+	}
+	return null
 }
 
 function decoratedRoutes(cls) {
@@ -457,7 +476,7 @@ function decoratedRoutes(cls) {
 	const arg = isCallNode(controller.expression) ? controller.expression.arguments[0] : null
 	const base = stringValue(arg) ?? stringValue(arg?.properties?.find(p => p.key?.name === "path")?.value) ?? ""
 	const classMiddleware = decoratorMiddleware(cls.decorators)
-	const classPublic = cls.decorators.some(d => PUBLIC_DECORATOR.test(decoratorName(d)))
+	const classPublic = cls.decorators.some(d => PUBLIC_DECORATOR.test(decoratorName(d)) || decoratorOption(d, "public"))
 	const routes = []
 	for (const member of cls.body.body) {
 		if (member.type !== "ClassMethod" || !member.decorators) continue
@@ -467,7 +486,7 @@ function decoratedRoutes(cls) {
 			const [pathArg, options] = isCallNode(d.expression) ? d.expression.arguments : []
 			const paths = pathArg?.type === "ArrayExpression" ? pathArg.elements.map(stringValue) : [stringValue(pathArg) ?? ""]
 			const middleware = [...classMiddleware, ...decoratorMiddleware(member.decorators)]
-			const open = classPublic || member.decorators.some(x => PUBLIC_DECORATOR.test(decoratorName(x)))
+			const open = classPublic || member.decorators.some(x => PUBLIC_DECORATOR.test(decoratorName(x)) || decoratorOption(x, "public"))
 			for (const routePath of paths.filter(p => p !== null))
 				routes.push({
 					guards: [],
@@ -763,7 +782,8 @@ export function mapRoutes(root) {
 		if (isMemberNode(target) && target.object.type === "ThisExpression")
 			return scan.functions.has(target.property.name) ? { fn: scan.functions.get(target.property.name), file: scan.file } : null
 		if (isMemberNode(target) && target.object.type === "Identifier") {
-			const file = scan.requires.get(target.object.name) ?? scan.named.get(target.object.name)?.file
+			const object = scan.requires.has(target.object.name) ? target.object.name : (scan.wrapped.get(target.object.name) ?? target.object.name)
+			const file = scan.requires.get(object) ?? scan.named.get(object)?.file
 			// HistoryController.remove, with the controller defined in this file
 			if (!file) return scan.functions.has(target.property.name) ? { fn: scan.functions.get(target.property.name), file: scan.file } : null
 			const fn = byFile.get(file)?.functions.get(target.property.name)

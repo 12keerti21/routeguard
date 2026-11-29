@@ -29,7 +29,8 @@ export function bolaPy(route) {
 	// /badge/{badge_key}/{signature}: an unguessable key or signature in a public link is its credential
 	if (!route.auth && params.some(p => /(^|_)(key|signature|hmac|secret|nonce|token)$/i.test(p))) return null
 	if (!params.some(p => RECORD_PARAM.test(p)) && !bodyIds.length) return null
-	if (/\/(hooks?|webhooks?|callbacks?|ping)\//i.test(route.path) && !route.auth) return null
+	// SAML ACS, SSO and OAuth callbacks prove the sender by a signed assertion or a state value, not a session
+	if (/\/(hooks?|webhooks?|callbacks?|ping|acs|sso)(\/|$)/i.test(route.path) && !route.auth) return null
 	// password recovery, e-mail verification, invites: public flows by design; the rate-limit check covers them
 	if (!route.auth && /password|recover|reset|forgot|verif|confirm|activat|unsubscribe|invit|magic|signup|register/i.test(route.path)) return null
 	if (route.middleware.some(m => OBJECT_PERMISSION.test(m) && !/^IsAuthenticated/.test(m))) return null
@@ -91,6 +92,8 @@ function drfScoped(route) {
 	if (/request\.user|current_user|self\.request\.user|\.user\b/.test(text)) return true
 	if (/check_object_permissions|PermissionDenied|has_perm/.test(text)) return true
 	if (querysetScoped(cls, ctx)) return true
+	// super().get_queryset() into a library base (oauth2_provider filters by user): we cannot see it
+	if (/super\(\)\.get_queryset\(/.test(getQs?.node.text ?? "")) return null
 	if (!ctx.classAttr(cls, "queryset") && !getQs) return null
 	return false
 }

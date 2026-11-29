@@ -7,7 +7,7 @@ const CHECK_FN = /can[A-Z_]|check|assert|ensure|reach|access|permi(t|ssion)|auth
 const SERVICE_LOOKUP = /^(get|find|fetch|load|read|update|edit|patch|delete|remove|destroy|archive)[A-Z_]/
 const IDENTITY_KEYS = new Set(["user", "auth", "session", "userId", "currentUser", "principal", "identity", "actor", "accountability", "claims"])
 // queueScope(req, projectId): a filter built from the request is the caller's
-const IDENTITY_FN = /user|auth|jwt|token|session|identity|principal|caller|scope/i
+const IDENTITY_FN = /user|auth|jwt|token|session|identity|principal|caller|scope|context/i
 const APPENDS_USER = /(append|set|attach|inject|add)_?user/i
 const BODY_USER_FIELD = /^(user_?id|owner_?id|owner)$/i
 const MAX_DEPTH = 4
@@ -154,6 +154,8 @@ export function traceScope(ctx) {
 		const name = calleeName(n)
 		const takesId = valueArgs(n).some(readsId)
 		const takesCaller = valueArgs(n).some(readsCaller)
+		// context.models.dashboards.deleteById(id): the caller's tenant is in the receiver
+		const onCaller = isMemberNode(n.callee) && readsCaller(n.callee.object)
 		if (takesCaller && CHECK_FN.test(name)) scope(n, `${name}(… caller …)`)
 		if (takesCaller && CREATE.test(name)) ownedCreate = true
 		// getHistory(req.user.id, (err, history) => …): history is the caller's
@@ -162,7 +164,7 @@ export function traceScope(ctx) {
 
 		const line = n.loc.start.line
 		if (DB_CALL.test(name)) {
-			if (takesCaller) scope(n, `${name} scoped to the caller`)
+			if (takesCaller || onCaller) scope(n, `${name} scoped to the caller`)
 			else unscoped.push({ file, line, method: name, chain, write: DB_WRITE.test(name) })
 			return
 		}
@@ -170,7 +172,7 @@ export function traceScope(ctx) {
 		const target = depth < MAX_DEPTH ? resolve?.(file, n.callee) : null
 		const key = target && `${target.file}:${target.fn.start}`
 		if (!target || seen.has(key)) {
-			if (takesCaller) trusted = true
+			if (takesCaller || onCaller) trusted = true
 			else if (SERVICE_LOOKUP.test(name)) unscoped.push({ file, line, method: name, chain, write: SERVICE_WRITE.test(name) })
 			return
 		}

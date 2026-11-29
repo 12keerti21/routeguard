@@ -798,6 +798,9 @@ export async function mapPyRoutes(root) {
 			const names = perms ? items(perms).map(p => textOf(p).split(".").at(-1)) : null
 			const mixins = allBases(cls).filter(b => /LoginRequired|PermissionRequired|UserPassesTest|Staff|Superuser|Admin|AccessMixin|Authenticated/i.test(b))
 			const decs = decoratorsOf(cls.decorated).map(d => nameOf(d))
+			// authentication_classes = [ScimTokenAuth], get_authenticators() returning one: a machine credential
+			const authenticators = lineage(cls).flatMap(c => [classAttr(c, "authentication_classes"), c.methods?.get("get_authenticators")?.node].filter(Boolean).flatMap(n => textOf(n).match(/\w*(Token|Key|Scim)\w*Auth\w*/gi) ?? []))
+			mixins.push(...authenticators)
 			const isDrf = allBases(cls).some(b => /APIView|ViewSet|GenericAPIView|Mixin$/.test(b))
 			const effective = names ?? (isDrf ? defaultPermissions : [])
 			return { names: [...effective, ...mixins, ...decs], public: Boolean(names && names.length && names.every(n => PUBLIC_PERMISSION.test(n))) }

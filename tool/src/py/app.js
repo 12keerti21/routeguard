@@ -98,6 +98,7 @@ export function pyAppRules(routes) {
 				const options = kwarg(n, "options")?.text ?? ""
 				// is_jwt_formatted(): a result nobody reads decides nothing
 				if (n.parent?.type === "expression_statement") return
+				if ((/verify_signature['"]\s*:\s*False/.test(options) || kwarg(n, "verify")?.type === "false") && metadataOnly(n)) return
 				if (/verify_signature['"]\s*:\s*False/.test(options) || kwarg(n, "verify")?.type === "false")
 					out.push(finding("JWT", "API2:2023 Broken Authentication", "HIGH", at(file, n), "jwt.decode() does not check the signature, so anyone can forge a token.", "Verify the signature: pass the key and algorithms=[...]."))
 				else if (/["']none["']/i.test(kwarg(n, "algorithms")?.text ?? ""))
@@ -181,4 +182,16 @@ function consumption(file, rootNode, at) {
 		return false
 	})
 	return out
+}
+
+// claims = jwt.decode(token, options={"verify_signature": False}) read only for exp or iss: a hint before the real check, not a login
+function metadataOnly(call) {
+	const assign = call.parent?.type === "assignment" ? call.parent : null
+	const name = assign?.childForFieldName("left")?.type === "identifier" ? assign.childForFieldName("left").text : null
+	let fn = call.parent
+	while (fn && fn.type !== "function_definition") fn = fn.parent
+	if (!name || !fn) return false
+	const uses = fn.text.match(new RegExp(`\\b${name}\\b`, "g"))?.length ?? 0
+	const reads = [...fn.text.matchAll(new RegExp(`\\b${name}(?:\\.get\\(|\\[)\\s*["'](\\w+)["']`, "g"))].map(m => m[1])
+	return reads.length > 0 && uses === reads.length + 1 && reads.every(k => /^(exp|iss|iat|nbf|kid|alg|aud|tid)$/.test(k))
 }
