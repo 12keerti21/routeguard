@@ -12,9 +12,13 @@ const routes = mapRoutes(root)
 const byRoute = new Map(routes.map(r => [`${r.method} ${r.path}`, r]))
 const findings = [...routes.flatMap(r => [bola, bfla].map(rule => rule(r)).filter(Boolean)), ...misconfig(root)]
 const find = (rule, route) => findings.find(f => f.rule === rule && f.route === route)
+const decorated = mapRoutes(path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures/decorators"))
+const get = key => decorated.find(r => `${r.method} ${r.path}` === key)
+const found = (rule, route) => decorated.map(r => [bola, bfla].map(f => f(r))).flat().find(f => f?.rule === rule && f.route === route)
 
 test("HTTP client calls are not routes, a route in a return statement is", () => {
-	assert.ok(![...byRoute.keys()].some(k => k.includes("/admin/")), "client.get(url, config) in a frontend service")
+	assert.ok(![...byRoute.keys()].some(k => k.includes("/admin/dashboard") || k.includes("/admin/auth-provider")), "client.get(url, config) in a frontend service")
+	assert.ok(![...byRoute.keys()].some(k => k.includes("/onboarding/")), "{ addConfig: config => restApi.post(url, config) }")
 	assert.ok(byRoute.has("GET /university/*"), "return webRouter.get(path, handler)")
 })
 
@@ -41,9 +45,6 @@ test("CORS used only in development, and * with credentials, are LOW", () => {
 })
 
 test("decorator controllers: n8n's @RestController and NestJS @Controller", () => {
-	const decorated = mapRoutes(path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures/decorators"))
-	const get = key => decorated.find(r => `${r.method} ${r.path}` === key)
-	const found = (rule, route) => decorated.map(r => [bola, bfla].map(f => f(r))).flat().find(f => f?.rule === rule && f.route === route)
 	assert.equal(get("GET /rest/tags").role, true, "@GlobalScope under /rest")
 	assert.equal(get("POST /rest/tags/login").auth, false, "skipAuth")
 	assert.ok(get("POST /rest/tags/login").middleware.includes("rateLimit"))
@@ -55,4 +56,25 @@ test("decorator controllers: n8n's @RestController and NestJS @Controller", () =
 	assert.ok(found("BOLA", "DELETE /api/notes/:id"))
 	assert.equal(get("GET /api/status/health").auth, false, "@Public() skips the APP_GUARD")
 	assert.equal(get("GET /api/status/me").auth, true, "APP_GUARD covers the rest")
+})
+
+test("handlers behind wrapController(raw), super-admin checks and a request context", () => {
+	assert.equal(find("BFLA", "GET /admin/members"), undefined, "hasSuperAdminPermission(req.superAdmin) in the wrapped handler")
+	assert.equal(find("BOLA", "DELETE /dashboards/:id"), undefined, "getContextFromReq(req).models.dashboards.deleteById(id)")
+	assert.equal(find("BOLA", "DELETE /reports/:id").severity, "HIGH", "an unscoped query in the same wrapped controller")
+})
+
+test("operator words on a record, behind a login or on a public read are not HIGH", () => {
+	assert.equal(find("BFLA", "GET /feature/:id/log").severity, "LOW", "the log of one record")
+	assert.equal(find("BFLA", "POST /projects/:id/config").severity, "LOW")
+	assert.equal(find("BFLA", "GET /public/config").severity, "MEDIUM", "settings a client reads before signing in")
+	assert.equal(find("BFLA", "POST /admin/maintenance/login"), undefined, "signing in to the operator area")
+	assert.equal(find("BFLA", "GET /system/liveness"), undefined, "a liveness probe")
+})
+
+test("decorator options name a right, open a route, or are switched off", () => {
+	assert.equal(get("GET /api/admin/config").role, true, "@Authenticated({ admin: true })")
+	assert.equal(get("GET /api/admin/config/public").auth, false, "@Authenticated({ public: true })")
+	assert.equal(found("BFLA", "POST /api/admin/config/reset").severity, "HIGH", "admin: false is no role check")
+	assert.equal(found("BFLA", "POST /api/internal/:baseId"), undefined, "this.checkAcl(req)")
 })

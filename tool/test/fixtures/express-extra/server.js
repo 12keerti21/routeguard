@@ -2,6 +2,7 @@ const express = require("express")
 const { corsMiddleware } = require("./cors")
 const Item = require("./item")
 const Pages = require("./pages")
+const rawAdmin = require("./controllers/admin")
 
 const app = express()
 const router = express.Router()
@@ -13,6 +14,10 @@ function createControlPlaneAuthMiddleware(config, scope) {
 function auth(req, res, next) {
 	next()
 }
+function wrapController(controller) {
+	return controller
+}
+const admin = wrapController(rawAdmin)
 
 if (inDevelopment) app.use(corsMiddleware)
 
@@ -25,6 +30,15 @@ router.delete("/uploads/:uuid", auth, async (req, res) => {
 	res.sendStatus(204)
 })
 app.use("/api", router)
+
+app.get("/admin/members", auth, admin.getMembers)
+app.delete("/dashboards/:id", auth, admin.deleteDashboard)
+app.delete("/reports/:id", auth, admin.deleteReport)
+app.get("/feature/:id/log", auth, (req, res) => res.json([]))
+app.post("/projects/:id/config", auth, (req, res) => res.json({}))
+app.post("/admin/maintenance/login", (req, res) => res.json({}))
+app.get("/system/liveness", (req, res) => res.send("ok"))
+app.get("/public/config", (req, res) => res.json({}))
 
 // a route registered in a return statement is still a route
 function mountPages(webRouter) {

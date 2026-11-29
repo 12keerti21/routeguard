@@ -86,6 +86,25 @@ test("django: splatted and reassigned urlpatterns, decorate_urlpatterns, members
 	assert.equal(findings.find(f => f.rule === "SSRF").severity, "MEDIUM", "both URLs the variable can hold have a fixed host")
 })
 
+test("flask: a project the auth decorator hands in, g.project, a password-checked admin form and a JWT peek", async () => {
+	const { findings, has } = await scan("flask-projects")
+	assert.ok(!has("BOLA", "DELETE /api/projects/{project_id}/bills/{bill_id}"), "need_auth swaps project_id for the signed-in project")
+	assert.ok(has("BOLA", "DELETE /api/projects/{project_id}/loose/{bill_id}"), "the project is handed in but the query ignores it")
+	assert.ok(!has("BOLA", "POST /{project_id}/delete/{bill_id}"), "Bill.query.get(g.project, bill_id)")
+	assert.ok(!has("BFLA", "POST /admin"), "check_password_hash on the admin form")
+	const jwts = findings.filter(f => f.rule === "JWT")
+	assert.equal(jwts.length, 1, "claims.get(\"iss\") alone is a peek, claims[\"sub\"] is a login")
+	assert.equal(jwts[0].severity, "HIGH")
+})
+
+test("django: SCIM token authenticators, SAML ACS callbacks and a library queryset", async () => {
+	const { byRoute, has } = await scan("idp")
+	assert.equal(byRoute.get("DELETE /scim/{source_slug}/v2/Users/{user_id}").role, true, "get_authenticators() returns a SCIM token auth")
+	assert.ok(has("BOLA", "DELETE /open/{source_slug}/v2/Users/{user_id}"), "the same view with a user login")
+	assert.ok(!has("BOLA", "POST /sso/{source_slug}/acs"), "a signed assertion, not a session")
+	assert.ok(!has("BOLA", "DELETE /settings/apps/{pk}/disable"), "super().get_queryset() from oauth2_provider")
+})
+
 test("a directory with no Python files maps no Python routes", async () => {
 	assert.equal((await mapPyRoutes(new URL("./fixtures/app", import.meta.url).pathname)).length, 0)
 })
