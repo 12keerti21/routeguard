@@ -232,3 +232,24 @@ test("verify replays the routes an OpenAPI file lists and saves what the app ans
 		rmSync(dir, { recursive: true, force: true })
 	}
 })
+
+test("with no code, verify takes routes and the owner's ids from a browser recording", async () => {
+	const dir = mkdtempSync(path.join(os.tmpdir(), "routeguard-"))
+	try {
+		const entry = (url, mimeType = "application/json") => ({
+			request: { method: "GET", url: `${baseUrl}${url}`, headers: [{ name: "Authorization", value: "Bearer token-a" }] },
+			response: { status: 200, content: { mimeType } }
+		})
+		writeFileSync(path.join(dir, "session.har"), JSON.stringify({ log: { entries: [entry("/leaky/1"), entry("/scoped/1"), entry("/main.js", "text/javascript"), entry("/", "text/html")] } }))
+		const { params, ...rest } = config
+		writeFileSync(path.join(dir, "verify.json"), JSON.stringify({ ...rest, discover: false }))
+		const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), "../bin/cli.js")
+		const stdout = await new Promise(resolve => execFile("node", [cli, "verify", "--base-url", baseUrl, "--config", path.join(dir, "verify.json"), "--har", path.join(dir, "session.har"), "--json"], (err, out) => resolve(out)))
+		const results = Object.fromEntries(JSON.parse(stdout).map(r => [r.route, r]))
+		assert.equal(results["GET /leaky/:leakyId"].verdict, "CONFIRMED", "id 1 taken from the recording")
+		assert.equal(results["GET /scoped/:scopedId"].verdict, "PROTECTED")
+		assert.ok(!Object.keys(results).some(k => k.includes("main.js")), "static files are not routes")
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
