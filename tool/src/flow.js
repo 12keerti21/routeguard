@@ -7,7 +7,9 @@ const CHECK_FN = /can[A-Z_]|check|assert|ensure|reach|access|permi(t|ssion)|auth
 const SERVICE_LOOKUP = /^(get|find|fetch|load|read|update|edit|patch|delete|remove|destroy|archive)[A-Z_]/
 const IDENTITY_KEYS = new Set(["user", "auth", "session", "userId", "currentUser", "principal", "identity", "actor", "accountability", "claims"])
 // queueScope(req, projectId): a filter built from the request is the caller's
-const IDENTITY_FN = /user|auth|jwt|token|session|identity|principal|caller|scope|context/i
+// getActiveWorkspaceIdForRequest(req): the caller's tenant
+const IDENTITY_FN = /user|auth|jwt|token|session|identity|principal|caller|scope|context|workspace|tenant|organi[sz]ation/i
+const SECRET_COMPARE = /^(timingSafeEqual|safeCompare|secureCompare|constantTimeEqual|compare_digest)$/
 const APPENDS_USER = /(append|set|attach|inject|add)_?user/i
 const BODY_USER_FIELD = /^(user_?id|owner_?id|owner)$/i
 const MAX_DEPTH = 4
@@ -59,12 +61,14 @@ const valueArgs = call => call.arguments.filter(a => !isFunction(a))
 const calleeName = call => (isMemberNode(call.callee) ? call.callee.property.name : call.callee.name) ?? ""
 
 // how a request object marks URL values and the caller, under whatever name it has here
-function requestPredicates(req, bodyIsCaller) {
+function requestPredicates(req, bodyIsCaller, callerFields = new Set(), res = null) {
 	if (!req) return { isId: () => false, isCaller: () => false }
 	return {
 		isId: n => isMember(n, req, "params") || (isMemberNode(n) && isMember(n.object, req, "params")),
 		isCaller: n =>
-			(isMember(n, req) && IDENTITY_KEYS.has(n.property.name)) ||
+			(isMember(n, req) && (IDENTITY_KEYS.has(n.property.name) || callerFields.has(n.property.name))) ||
+			// res.locals.account, set by this route's login
+			(res && isMemberNode(n) && isMember(n.object, res, "locals") && callerFields.has(n.property?.name)) ||
 			(bodyIsCaller && isMemberNode(n) && isMember(n.object, req, "body") && BODY_USER_FIELD.test(n.property.name ?? "")) ||
 			(isCallNode(n) &&
 				n.arguments.some(a => a.type === "Identifier" && a.name === req) &&
@@ -116,7 +120,7 @@ export function traceScope(ctx) {
 	const { fn, file, resolve, depth = 0, seen = new Set(), chain = [] } = ctx
 	const ids = new Set(ctx.ids ?? [])
 	const callers = new Set(ctx.callers ?? [])
-	const { isId, isCaller } = requestPredicates(ctx.req, ctx.bodyIsCaller)
+	const { isId, isCaller } = requestPredicates(ctx.req, ctx.bodyIsCaller, ctx.callerFields, ctx.res)
 	const readsId = node => reads(node, ids, isId)
 	const readsCaller = node => reads(node, callers, isCaller)
 
@@ -124,6 +128,9 @@ export function traceScope(ctx) {
 	for (let pass = 0; pass < 2; pass++) {
 		walk(fn.body, n => {
 			if (n.type !== "VariableDeclarator" || !n.init) return
+			// const { member } = req
+			if (n.id.type === "ObjectPattern" && n.init.type === "Identifier" && n.init.name === ctx.req)
+				for (const p of n.id.properties) if (IDENTITY_KEYS.has(p.key?.name) || ctx.callerFields?.has(p.key?.name)) boundNames(p.value).forEach(name => callers.add(name))
 			// a value built from both (findOwnedCourse(id, user)) belongs to both sets
 			const caller = readsCaller(n.init)
 			const id = readsId(n.init)
@@ -152,6 +159,8 @@ export function traceScope(ctx) {
 		if (!isCallNode(n)) return
 
 		const name = calleeName(n)
+		// timingSafeEqual(stored.token, given): the record is opened by a secret, not by the id alone
+		if (SECRET_COMPARE.test(name)) scope(n, `${name} checks a secret`)
 		const takesId = valueArgs(n).some(readsId)
 		const takesCaller = valueArgs(n).some(readsCaller)
 		// context.models.dashboards.deleteById(id): the caller's tenant is in the receiver
@@ -186,6 +195,7 @@ export function traceScope(ctx) {
 			callers: bound.callers,
 			req: bound.req,
 			bodyIsCaller: ctx.bodyIsCaller,
+			callerFields: ctx.callerFields,
 			depth: depth + 1,
 			seen: new Set([...seen, key]),
 			chain: [...chain, name]
@@ -209,7 +219,7 @@ export function traceScope(ctx) {
 
 // start at a route's handler, where req.params are the ids and req.user is the caller
 export function traceRoute(route) {
-	const { req } = handlerParams(route.fn)
+	const { req, res } = handlerParams(route.fn)
 	const { ids, callers } = decoratedParams(route.fn)
 	return traceScope({
 		fn: route.fn,
@@ -218,6 +228,8 @@ export function traceRoute(route) {
 		file: route.fnPath,
 		resolve: route.resolve,
 		req,
+		res,
+		callerFields: route.callerFields,
 		bodyIsCaller: route.middleware.some(m => APPENDS_USER.test(m))
 	})
 }

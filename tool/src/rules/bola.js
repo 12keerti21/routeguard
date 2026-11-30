@@ -6,6 +6,8 @@ import { RECORD_ACCESS, checksBodyCredential, dbCalls, decoratedParams, handlerP
 // /:courseId, /:pk, /:slug, /:username name a record; /:provider, /:chunk, /:lang do not
 const RECORD_PARAM = /(id|ids|uuid|guid|pk|key|slug|code|token|hash|ref|no|num|number|name|user|email|handle|sid)$/i
 const SECRET_PARAM = /token|code|hash|secret|otp|nonce|signature|key|session/i
+// /sd/:share_id, /invite/:invite_code: a share link is handed out to be opened by whoever holds it
+const SHARE_PARAM = /^(share|invite|public|link)_?(id|uuid|code|key|token)?$/i
 
 // names that carry a value from req.params: const id = req.params.id, const { id } = req.params
 function paramDerivedNames(fn, req) {
@@ -42,7 +44,7 @@ export function bola(route) {
 	if (!route.auth && /\/webhooks?(\/|$)/i.test(route.path)) return null
 	// /reset/:token, /verify/:code: an unguessable secret in the URL is the authorisation
 	const params = route.path.match(/[:{](\w+)/g)?.map(p => p.slice(1)) ?? []
-	if (params.length && params.every(p => SECRET_PARAM.test(p))) return null
+	if (params.length && params.every(p => SECRET_PARAM.test(p) || SHARE_PARAM.test(p))) return null
 	if (!params.some(p => RECORD_PARAM.test(p))) return null
 
 	const { req } = handlerParams(route.fn)

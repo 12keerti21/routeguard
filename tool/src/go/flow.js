@@ -14,6 +14,8 @@ export const RECORD_SERVICE = /^(Get|Find|Fetch|Load|Read|Update|Edit|Patch|Dele
 export const DB_WRITE = /^(Create|Save|Insert|InsertOne|InsertMany|Updates|Update|UpdateOne|UpdateMany|Upsert|Exec|ExecContext|NamedExec|NamedExecContext|CreateInBatches|Delete|DeleteOne|DeleteMany)$/
 // the key under which middleware stores the caller: c.Get("userID"), ctx.Value(userKey), c.Locals("user")
 const IDENTITY_KEY = /user|uid|account|member|claims|principal|identity|actor|session|owner|subject|^sub$|caller|auth|viewer|doer|^me$/i
+// keys the app's own login middleware stores the caller under, filled by the mapper
+export const callerKeys = new Set()
 const CONTEXT_GETTER = /^(Get|MustGet|GetString|GetInt\w*|GetUint\w*|GetInt64|Locals|Value|UserValue)$/
 // helpers that return the caller: middleware.UserFromContext(ctx), GetUserID(c), request.UserID(r), jwt.ExtractClaims(c)
 const IDENTITY_FN =
@@ -92,7 +94,7 @@ export function traceGo(route) {
 				if (CONTEXT_GETTER.test(name)) {
 					const key = args(n)[0]
 					const keyText = key ? stringValue(key, ctx.consts) ?? key.text : ""
-					return IDENTITY_KEY.test(keyText)
+					return IDENTITY_KEY.test(keyText) || callerKeys.has(keyText) || callerKeys.has(key?.text)
 				}
 				return IDENTITY_FN.test(name)
 			}

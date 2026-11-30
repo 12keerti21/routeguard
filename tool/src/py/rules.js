@@ -13,7 +13,8 @@ const BODY = /request\.(json|get_json\(\)|form|data|values|POST|body)|json\.load
 const OBJECT_PERMISSION = /Owner|Object|Author|Creator|Self|IsAdmin|ModelPermissions|DjangoObject|Staff|Superuser/i
 const URL_CHECK = /allow|whitelist|safe_?url|is_?safe|validate_?url|is_?allowed|trusted|permitted|check_?url|valid_?host/i
 const FIXED_HOST = /^https?:\/\/[^/{}%]+\//i
-const CLIENT = /^(requests|httpx|session|client|http|urllib\.request|urllib3|aiohttp|s|sess)$|session|client|http/i
+// browsersteps_sessions.get(id) is a dict, not an HTTP session
+const CLIENT = /^(requests|httpx|session|client|http|urllib\.request|urllib3|aiohttp|s|sess)$|(session|client|http)$/i
 
 const where = (route, file, line) => `${path.relative(route.root, file)}:${line}`
 const hasRole = route => route.role

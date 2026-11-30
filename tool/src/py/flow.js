@@ -10,6 +10,8 @@ const DB_RECEIVER = /(^|\.)(query|objects|session|db|cursor|conn|connection|coll
 export const DB_FN = /^(get_object_or_404|get_list_or_404)$/
 const RECORD_SERVICE = /^(get|find|fetch|load|read|update|edit|patch|delete|remove|destroy|archive|lookup|retrieve)_\w+/
 // the caller: request.user, current_user, g.user, get_jwt_identity(), a dependency that returns the user
+// g.member, request.state.account: set by this app's own login, filled by the mapper
+export const callerAttrs = new Set()
 const IDENTITY_ATTR = /^(request\.user|self\.request\.user|current_user|g\.(user|current_user|project|team|workspace|tenant|account)|info\.context\.user|flask_login\.current_user|self\.user|self\.current_user|self\.current_org|current_org|g\.org|request\.org|self\.request\.org|request\.tenant|request\.project|self\.request\.project)$/
 const IDENTITY_FN = /current_?user|get_?jwt_?identity|get_?jwt|get_?current|token_?validator|decode_?(auth_?)?token|verify_?(auth_?)?token|get_?user_?from|auth_?user|logged_?in_?user|request_?user|get_?identity|authenticated_?user/i
 const IDENTITY_KEY = /user|uid|sub|account|identity|owner|member/i
@@ -99,7 +101,7 @@ export function tracePy(route, requestIds = []) {
 		const state = { id: new Set(taint.id), record: new Set(taint.record), caller: new Set(taint.caller) }
 
 		const isIdentity = n => {
-			if ((n.type === "attribute" || n.type === "identifier") && IDENTITY_ATTR.test(n.text)) return true
+			if ((n.type === "attribute" || n.type === "identifier") && (IDENTITY_ATTR.test(n.text) || callerAttrs.has(n.text))) return true
 			if (n.type === "call" && IDENTITY_FN.test(callName(n))) return true
 			// session["user_id"], g.get("user")
 			if (n.type === "subscript" && /^session$|^g$/.test(n.namedChildren[0]?.text ?? "") && IDENTITY_KEY.test(pyString(n.namedChildren[1]) ?? "")) return true

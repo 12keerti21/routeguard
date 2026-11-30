@@ -16,7 +16,7 @@ function sensitiveSeverity(route, sensitive) {
 	// /feature/:id/log: the log of one record, which the record's own checks cover
 	if (/[:{]/.test(route.path.slice(0, sensitive.index))) return "LOW"
 	// the handler looks at the caller itself (empty answer for anonymous users), so the gap is narrower
-	if (route.fn && readsIdentity(route.fn)) return "LOW"
+	if (route.fn && readsIdentity(route.fn, route)) return "LOW"
 	if (/html|page|index|spa|static|view|render/i.test(route.handler)) return "LOW"
 	if (route.middleware.some(m => /api.?(key|auth)|basic/i.test(m))) return "LOW"
 	if (route.fn && dbCalls(route.fn, DB_CALL).length === 0 && dbCalls(route.fn, PAGE_ONLY).length > 0) return "LOW"
@@ -37,6 +37,8 @@ export function bfla(route) {
 	if (sensitive && route.fn && checksBodyCredential(route.fn)) return null
 	// Python: def admin(): check_password_hash(ADMIN_PASSWORD, form.password): the form is the operator's sign-in
 	if (sensitive && /check_password|verify_password|compare_digest/.test(route.py?.fn?.node?.text ?? "")) return null
+	// Go: if register.RegistrationToken == "" …: a runner or agent registers with a token it was issued
+	if (sensitive && /\.\w*(Registration|Join|Agent|Runner|Bootstrap)Token\b|subtle\.ConstantTimeCompare/.test(route.go?.fn?.node?.text ?? "")) return null
 	// /admin/maintenance/login: signing in to the operator area is how the operator gets the role
 	if (sensitive && /\/(log_?in|sign_?in)$/i.test(route.path)) return null
 	if (sensitive) {
@@ -56,7 +58,9 @@ export function bfla(route) {
 	// routes with an id in the path are covered by the BOLA rule
 	if (!route.auth || route.method === "GET" || /[:{]/.test(route.path) || !route.fn) return null
 	const writes = dbCalls(route.fn, DB_WRITE)
-	if (writes.length === 0 || readsIdentity(route.fn) || checksBodyCredential(route.fn)) return null
+	if (writes.length === 0 || readsIdentity(route.fn, route) || checksBodyCredential(route.fn)) return null
+	// security.appendUserId() puts the caller's id in the body the record is built from
+	if (route.middleware.some(m => /(append|set|attach|inject|add)_?user/i.test(m))) return null
 
 	return {
 		rule: "BFLA",

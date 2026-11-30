@@ -6,8 +6,11 @@ const GUESSABLE = new Set(["login", "signin", "otp", "2fa", "mfa", "totp", "veri
 // /auth and /adminAuth are logins; /start-auth and /poll-auth are steps of someone else's OAuth flow,
 // and /reset-user-file is not a password
 const FLOW_VERB = /^(start|poll|complete|callback|refresh|begin|finish|init|link|unlink|revoke|status|o)$/
+// /verify-condition-single-rule verifies a rule, not a code
+const VERIFIED = /^(verify|email|otp|code|token|phone|account|mfa|2fa|totp|login|signin|user|signup|registration|reset|password|pin|device|identity|auth|mobile|sms)$/
 const guessable = segment => {
 	const w = words(segment)
+	if (w.includes("verify") && !w.some(x => x !== "verify" && GUESSABLE.has(x)) && !w.every(x => VERIFIED.test(x))) return false
 	if (w.some(x => GUESSABLE.has(x))) return true
 	if (segment.toLowerCase() === "auth" || segment.toLowerCase() === "reset") return true
 	if (w.at(-1) === "auth" && !w.slice(0, -1).some(x => FLOW_VERB.test(x))) return true
@@ -20,7 +23,8 @@ const words = segment =>
 		.split(/[\s_.-]+/)
 		.map(w => w.toLowerCase())
 		.flatMap((w, i, all) => (all[i + 1] && ["log", "sign"].includes(w) && ["in", "up"].includes(all[i + 1]) ? [w + all[i + 1]] : [w]))
-const CODE_CHECK = { test: segment => words(segment).some(w => ["otp", "2fa", "mfa", "totp", "verify", "code"].includes(w)) }
+// /cancel_2fa and /disable-mfa switch a factor off; they check no code
+const CODE_CHECK = { test: segment => words(segment).some(w => ["otp", "2fa", "mfa", "totp", "verify", "code"].includes(w)) && !words(segment).some(w => /^(cancel|disable|delete|remove|reset|enable|setup|generate)$/.test(w)) }
 const LIMITER = /limit|throttle|slow.?down|brute|pace|lockout/i
 // throttling done in code: signInPace.check(...), recordFailedAttempt(user)
 const LIMITER_CALL = /rate.?limit|throttle|pace|lockout|attempts?|brute|penalt|cooldown/i
@@ -46,6 +50,10 @@ export function rateLimit(route) {
 	if (route.method !== "POST") return null
 	const segment = route.path.split("/").filter(s => s && !/^[:{]/.test(s)).at(-1) ?? ""
 	if (!guessable(segment)) return null
+	// /oauth/register is client registration (RFC 7591), not an account
+	if (segment === "register" && /\/oauth2?\/register$/i.test(route.path)) return null
+	// /auth/oidc/{provider}/login hands the browser to the identity provider; no password comes here
+	if (/\/(oidc|oauth2?|saml|sso)\//i.test(route.path)) return null
 	// a signed-in caller setting a password is not guessing one; a code check behind a session still is
 	if (route.auth && !CODE_CHECK.test(segment)) return null
 	if (route.middleware.some(m => LIMITER.test(m))) return null

@@ -86,8 +86,10 @@ function identity(fn, route) {
 	const { req, res } = handlerParams(fn)
 	const names = new Set(decoratedParams(fn).callers)
 	const bodyIsCaller = route?.middleware.some(m => APPENDS_USER.test(m)) ?? false
+	// req.member: what this route's login put on the request
+	const fields = route?.callerFields ?? new Set()
 	const isIdentity = n =>
-		(isMember(n, req) && IDENTITY_KEYS.has(n.property.name)) ||
+		(isMember(n, req) && (IDENTITY_KEYS.has(n.property.name) || fields.has(n.property.name))) ||
 		(bodyIsCaller && isMemberNode(n) && isMember(n.object, req, "body") && BODY_USER_FIELD.test(n.property.name ?? "")) ||
 		isMember(n, res, "locals") ||
 		(n.type === "Identifier" && names.has(n.name)) ||
@@ -110,15 +112,15 @@ function identity(fn, route) {
 				n.id.type === "ObjectPattern" &&
 				n.init.type === "Identifier" &&
 				n.init.name === req &&
-				n.id.properties.some(p => IDENTITY_KEYS.has(p.key?.name))
+				n.id.properties.some(p => IDENTITY_KEYS.has(p.key?.name) || fields.has(p.key?.name))
 			if (fromReq || contains(n.init)) boundNames(n.id).forEach(name => names.add(name))
 		})
 	}
 	return { names, contains }
 }
 
-export function readsIdentity(fn) {
-	const { names, contains } = identity(fn)
+export function readsIdentity(fn, route) {
+	const { names, contains } = identity(fn, route)
 	return names.size > 0 || contains(fn.body)
 }
 

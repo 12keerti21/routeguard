@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, existsSync, statSync } from "node:fs"
 import path from "node:path"
 import { parse } from "@babel/parser"
+import { judgeBody, verdictOf } from "./behaviour.js"
 
 const FRAMEWORK = [
 	["express", /^express$/],
@@ -187,11 +188,24 @@ function unwrapHandler(node) {
 // plumbing, not access control
 const NOISE = /^(cors|vhost|morgan|compression|helmet|cookieParser|bodyParser|express\.(json|urlencoded|static|text|raw))\b/
 
+// where each middleware name was written, so its body can be judged once every file is read
+let sites = null
+let siteFile = null
+
 // [auth, admin] and auth, admin both mean two middlewares
 function flattenMiddleware(args) {
 	return args
 		.flatMap(a => (a.type === "ArrayExpression" ? a.elements : [a]))
-		.map(nameOf)
+		.map(a => {
+			const name = nameOf(a)
+			if (name === "<inline>") {
+				// (req, res, next) => { if (!req.user) return res.sendStatus(401); next() }
+				const verdict = verdictOf(judgeBody(a, siteFile, null))
+				return verdict ? `<inline ${verdict}>` : name
+			}
+			if (name && sites) sites.set(name, [...(sites.get(name) ?? []), { file: siteFile, node: a }])
+			return name
+		})
 		.filter(name => name && !NOISE.test(name))
 }
 
@@ -215,7 +229,35 @@ function chainRootNode(object) {
 	return node
 }
 
+// app.use(async (req, res, next) => { if (whitelist.some(u => req.path.startsWith(u))) next(); else verifyToken(req, res, next) }):
+// a global login with an allow-list; returns the allow-list's name, "" when it has none, null when it is no login
+function inlineLogin(fn) {
+	let login = false
+	let allow = ""
+	// const isWhitelisted = allowed.some(…); if (isWhitelisted) next()
+	const locals = new Map()
+	walk(fn.body, n => {
+		if (n.type === "VariableDeclarator" && n.id.type === "Identifier" && n.init) locals.set(n.id.name, n.init)
+	})
+	walk(fn.body, n => {
+		// if (allowed.some(…)) next(): the list whose branch lets the request through, not a later deny-list
+		if (n.type === "IfStatement" && !allow) {
+			let some = null
+			walk(n.test.type === "Identifier" ? (locals.get(n.test.name) ?? n.test) : n.test, t => {
+				if (isCallNode(t) && isMemberNode(t.callee) && t.callee.property?.name === "some" && t.callee.object?.type === "Identifier" && /startsWith/.test(JSON.stringify(t.arguments[0]?.body ?? {}))) some = t.callee.object.name
+			})
+			const body = n.consequent.type === "BlockStatement" ? n.consequent.body : [n.consequent]
+			if (some && body.some(st => st.type === "ExpressionStatement" && isCallNode(st.expression) && st.expression.callee.name === "next")) allow = some
+		}
+		if (!isCallNode(n)) return
+		const callee = nameOf(n.callee) ?? ""
+		if (callee !== "next" && matches(AUTH, callee)) login = true
+	})
+	return login ? allow : null
+}
+
 function scanFile(file) {
+	siteFile = file
 	const ast = parseFile(file)
 	const result = {
 		file,
@@ -235,6 +277,7 @@ function scanFile(file) {
 		createsApp: false,
 		functions: new Map(),
 		wrapped: new Map(),
+		aliases: new Map(),
 		frameworks: new Set()
 	}
 	if (!ast) return result
@@ -258,6 +301,9 @@ function scanFile(file) {
 		if (isMemberNode(node) && ["then", "catch", "finally"].includes(node.property?.name) && isCallNode(node.object)) consumed.add(node.object)
 		// { addConfig: config => restApi.post("/onboarding/config", config) }: an API client's method table
 		if (node.type === "ObjectProperty" && node.value?.type === "ArrowFunctionExpression" && isCallNode(node.value.body)) consumed.add(node.value.body)
+		// const testLoginMethod = body => client.post("/loginmethod/test", body)
+		if (node.type === "VariableDeclarator" && node.init?.type === "ArrowFunctionExpression" && isCallNode(node.init.body) && isMemberNode(node.init.body.callee) && /client|api$|axios|http|fetch/i.test(nameOf(node.init.body.callee.object) ?? ""))
+			consumed.add(node.init.body)
 	})
 	const chainRoot = object => {
 		const root = chainRootNode(object)
@@ -276,7 +322,9 @@ function scanFile(file) {
 		if (node.type === "VariableDeclarator" && node.id.type === "Identifier" && node.init) {
 			let init = node.init
 			while (["TSAsExpression", "TSSatisfiesExpression"].includes(init.type) || (isCallNode(init) && nameOf(init.callee) === "Object.freeze")) init = init.expression ?? init.arguments[0]
-			if (["StringLiteral", "TemplateLiteral", "ObjectExpression", "BinaryExpression"].includes(init?.type)) result.constants.set(node.id.name, init)
+			if (["StringLiteral", "TemplateLiteral", "ObjectExpression", "BinaryExpression", "ArrayExpression"].includes(init?.type)) result.constants.set(node.id.name, init)
+			// const allowed = WHITELIST_URLS.filter(…): the list it narrows
+			if (isCallNode(init) && isMemberNode(init.callee) && init.callee.property?.name === "filter" && init.callee.object?.type === "Identifier") result.aliases.set(node.id.name, init.callee.object.name)
 		}
 		if (node.type === "TSEnumDeclaration")
 			result.constants.set(node.id.name, { type: "Enum", members: new Map(node.members.map(m => [m.id.name ?? m.id.value, m.initializer])) })
@@ -402,7 +450,13 @@ function scanFile(file) {
 			} else {
 				// app.use(auth) is middleware, app.use(usersRouter) mounts at "", sorted out once every file is read
 				const idents = node.arguments.filter(a => a.type === "Identifier").map(a => a.name)
-				result.uses.push({ owner, middleware: flattenMiddleware(node.arguments), idents, line })
+				const use = { owner, middleware: flattenMiddleware(node.arguments), idents, line }
+				const allow = node.arguments.length === 1 && isFunctionNode(node.arguments[0]) ? inlineLogin(node.arguments[0]) : null
+				if (allow !== null) {
+					use.middleware = ["inlineAuth"]
+					if (allow) use.allow = allow
+				}
+				result.uses.push(use)
 			}
 			return
 		}
@@ -567,6 +621,7 @@ export function ignoredRules(file, line) {
 
 export function mapRoutes(root) {
 	loadSubpathImports(root)
+	sites = new Map()
 	const scans = listSourceFiles(root).map(scanFile)
 	const byFile = new Map(scans.map(s => [s.file, s]))
 	const isRouterFile = file => byFile.get(file)?.routes.length > 0 || byFile.get(file)?.mounts.length > 0
@@ -658,6 +713,16 @@ export function mapRoutes(root) {
 			if (route.path === null) route.path = evaluateString(scan.file, route.pathNode) ?? `<${nameOf(route.pathNode) ?? "path"}>`
 		for (const mount of scan.mounts)
 			if (mount.prefix === null) mount.prefix = evaluateString(scan.file, mount.prefixNode) ?? `<${nameOf(mount.prefixNode) ?? "prefix"}>`
+	}
+
+	// the allow-list of a global login, as path prefixes
+	for (const scan of scans) {
+		for (const use of scan.uses) {
+			if (!use.allow) continue
+			const found = lookup(scan.file, scan.aliases.get(use.allow) ?? use.allow)
+			const prefixes = found?.node?.type === "ArrayExpression" ? found.node.elements.map(e => evaluateString(found.file, e)).filter(Boolean) : []
+			if (prefixes.length) use.middleware = [`inlineAuth(except:${prefixes.join("|")})`]
+		}
 	}
 
 	// which router object an identifier imports: users → "routes/users.js#router", { learnerRouter } → "…#learnerRouter".
@@ -812,6 +877,7 @@ export function mapRoutes(root) {
 
 	// n8n: @Post("/login", { skipAuth: true, ipRateLimit: true, middlewares: [...] }), the options maybe imported
 	function decorate(scan, route) {
+		siteFile = scan.file
 		const { kind, options } = route.decorated
 		route.decorated.done = true
 		const object = options?.type === "ObjectExpression" ? { get: key => options.properties.find(p => p.key?.name === key)?.value } : options ? evaluateObject(scan.file, options) : null
@@ -827,6 +893,39 @@ export function mapRoutes(root) {
 		route.path = joinPath(globalPrefix, route.path)
 		if (globalGuard && !open) route.middleware.unshift("globalAuthGuard")
 	}
+
+	// a middleware the names do not explain is judged by its body: requireFoo(...) in any file it was written
+	const behaviour = new Map()
+	// requireLogin judged in one file stands for auth.requireLogin and lib.requireLogin where the body is out of reach
+	const bareName = name => name.replace(/\(.*$/s, "").split(".").at(-1)
+	const learned = new Map()
+	function behaviourOf(name) {
+		if (behaviour.has(name)) return behaviour.get(name)
+		let result = { verdict: name === "<inline auth>" ? "auth" : name === "<inline role>" ? "role" : null, fields: new Set(), read: false }
+		for (const site of sites.get(name) ?? []) {
+			const scan = byFile.get(site.file)
+			// hasCapability("notes"): the factory's body holds the returned middleware too
+			const found = scan && resolveHandler(scan, isCallNode(site.node) ? site.node.callee : site.node)
+			if (!found?.fn?.body) continue
+			const signals = judgeBody(found.fn, found.file, resolveCallee)
+			// an optional login still names the caller when there is one
+			result = { verdict: result.verdict ?? verdictOf(signals), fields: signals.credential || verdictOf(signals) ? signals.fields : new Set(), read: true }
+			break
+		}
+		if (!result.read && !result.verdict && learned.get(bareName(name))) result = { ...learned.get(bareName(name)), read: false }
+		behaviour.set(name, result)
+		return result
+	}
+	// judge every name whose body can be read first, so the others can borrow the verdict
+	for (const name of sites.keys()) {
+		const result = behaviourOf(name)
+		if (!result.read || !result.verdict) continue
+		const bare = bareName(name)
+		// two different bodies under one name: trust neither
+		const prior = learned.get(bare)
+		learned.set(bare, prior === undefined || prior?.verdict === result.verdict ? { verdict: result.verdict, fields: result.fields } : null)
+	}
+	behaviour.clear()
 
 	const routes = []
 	for (const scan of scans) {
@@ -845,6 +944,11 @@ export function mapRoutes(root) {
 				]
 				const fullPath = joinPath(joinPath(ctx.prefix, local.prefix), route.path)
 				middleware.unshift(...crossFileUses(scan.file, fullPath))
+				// the global login's allow-list opens the routes it names
+				middleware.forEach((m, i) => {
+					const allow = m.match(/^inlineAuth\(except:(.*)\)$/)
+					if (allow) middleware[i] = allow[1].split("|").some(p => fullPath.startsWith(p)) ? "<inline>" : "inlineAuth"
+				})
 				const entry = {
 					method: route.method,
 					path: fullPath,
@@ -854,6 +958,20 @@ export function mapRoutes(root) {
 					file: path.relative(root, scan.file),
 					line: route.line
 				}
+				const checks = new Map()
+				const callerFields = new Set()
+				for (const m of middleware) {
+					const { verdict, fields } = behaviourOf(m)
+					fields.forEach(f => callerFields.add(f))
+					if (!verdict || NOT_ENFORCED.test(m)) continue
+					checks.set(m, verdict)
+					entry.auth = true
+					if (verdict === "role") entry.role = true
+				}
+				// req.member, res.locals.account: where this route's login left the caller
+				Object.defineProperty(entry, "callerFields", { value: callerFields })
+				// what each middleware was taken to be from its body, for routeguard learn
+				Object.defineProperty(entry, "checks", { value: checks })
 				// kept off JSON output: rules read the handler's AST
 				Object.defineProperty(entry, "fn", { value: handler?.fn?.body ? handler.fn : null })
 				Object.defineProperty(entry, "fnFile", { value: path.relative(root, handler?.file ?? scan.file) })

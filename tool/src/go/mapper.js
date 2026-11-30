@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
 import { classify, ignoredRules } from "../mapper.js"
+import { callerKeys } from "./flow.js"
 import { initGo, listGoFiles, parseGo, walk, field, lineOf, stringValue, calleeName, calleeObject, args, paramsOf, resultsOf, baseType, qualType } from "./ast.js"
 
 const FRAMEWORKS = [
@@ -72,8 +73,20 @@ function modulesOf(files, root) {
 	return mods.sort((a, b) => b.name.length - a.name.length)
 }
 
+// c.Set("member", m), c.Locals("account", a), context.WithValue(ctx, memberKey, m): where a login leaves the caller
+// w.Header().Set("X-Frame-Options", …) and c.Set("repo", repo) are not the caller: the value has to be
+const STORES = /(?<!Header\(\))\.(?:Set|Locals|SetUserValue)\(\s*("[^"\-]+"|[\w.]+)\s*,\s*([^\n]+)|WithValue\([^,]+,\s*("[^"\-]+"|[\w.]+)\s*,\s*([^\n]+)/g
+const CALLER_VALUE = /claims|token|jwt|session|user|account|member|principal|identity|subject|doer|actor/i
+function learnKeys(text) {
+	for (const m of text.matchAll(STORES)) {
+		const key = (m[1] ?? m[3]).replace(/"/g, "")
+		if (CALLER_VALUE.test(m[2] ?? m[4] ?? "")) callerKeys.add(key)
+	}
+}
+
 export async function mapGoRoutes(root) {
 	await initGo()
+	callerKeys.clear()
 	const files = listGoFiles(root)
 	const routes = []
 	Object.defineProperty(routes, "frameworks", { value: {} })
@@ -493,15 +506,19 @@ export async function mapGoRoutes(root) {
 	// the name a middleware goes by, plus what its body shows when the name is silent
 	function middlewareName(expr, local, info) {
 		let name = exprName(expr)
-		if (expr?.type === "func_literal") return bodyHint(expr.text) ?? "inline"
+		if (expr?.type === "func_literal") {
+			const hint = bodyHint(expr.text)
+			if (hint) learnKeys(expr.text)
+			return hint ?? "inline"
+		}
 		// AuthMiddleware(false): the flag usually means "do not require a login"
 		if (expr?.type === "call_expression" && args(expr).length === 1 && args(expr)[0].type === "false") name += "(optional)"
 		// JWTWithConfig({Skipper: ... GET ...}): reads are let through
 		if (expr?.type === "call_expression" && /Skipper/.test(expr.text) && /MethodGet|"GET"/.test(expr.text)) name += "(skips GET)"
 		const { auth } = classifyGo([name])
-		if (auth || OPTIONAL.test(name)) return name
 		const target = expr ? resolveCall(expr.type === "call_expression" ? expr : { fake: expr }, local, info)[0] : null
-		const hint = target ? bodyHint(target.node.text) : null
+		const hint = target && !auth && !OPTIONAL.test(name) ? bodyHint(target.node.text) : null
+		if (target && (auth || hint || OPTIONAL.test(name))) learnKeys(target.node.text)
 		return hint ? `${name} (${hint})` : name
 	}
 	const bodyHint = text => (ROLE_BODY.test(text) && AUTH_BODY.test(text) ? "checksRole" : AUTH_BODY.test(text) ? "checksAuth" : null)

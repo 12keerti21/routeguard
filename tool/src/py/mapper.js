@@ -4,6 +4,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import path from "node:path"
 import { classify, ignoredRules } from "../mapper.js"
+import { callerAttrs } from "./flow.js"
 import { initPy, listPyFiles, parsePy, walk, field, lineOf, pyString, callName, callObject, posArgs, kwarg, pyParams, items } from "./ast.js"
 
 const VERBS = ["get", "post", "put", "patch", "delete", "head", "options"]
@@ -48,8 +49,13 @@ function normalisePath(p) {
 	return s.length > 1 ? s.replace(/\/$/, "") : s
 }
 
+// g.member = …, request.state.account = …: where a login leaves the caller, kept when the value is one
+const STORES = /\b((?:flask\.)?g|request\.state)\.(\w+)\s*=\s*([^\n]+)/g
+const CALLER_VALUE = /claims|token|jwt|session|user|account|member|principal|identity|subject/i
+
 export async function mapPyRoutes(root) {
 	await initPy()
+	callerAttrs.clear()
 	const files = listPyFiles(root)
 	const routes = []
 	Object.defineProperty(routes, "frameworks", { value: {} })
@@ -286,12 +292,15 @@ export async function mapPyRoutes(root) {
 	const AUTH_BODY = /request\.user|current_user|get_jwt_identity|verify_jwt|jwt\.decode|Authorization|401|Unauthorized|abort\(\s*401|login_required|is_authenticated/
 	const ROLE_BODY = /is_admin|is_superuser|is_staff|\.admin\b|role|403|Forbidden|abort\(\s*403|has_perm/
 	function hintFor(name, file) {
-		if (classifyPy([name]).auth || NOT_ENFORCED.test(name)) return null
+		if (NOT_ENFORCED.test(name)) return null
+		const byName = classifyPy([name]).auth
 		const found = lookup(name.replace(/\(.*$/, ""), file)
 		const node = found?.node
 		if (!node || !(found.kind === "def" || found.kind === "method")) return null
 		const t = node.text
-		return AUTH_BODY.test(t) ? (ROLE_BODY.test(t) && /403|Forbidden|admin|superuser|staff/.test(t) ? "checksRole" : "checksAuth") : null
+		const hint = AUTH_BODY.test(t) ? (ROLE_BODY.test(t) && /403|Forbidden|admin|superuser|staff/.test(t) ? "checksRole" : "checksAuth") : null
+		if (byName || hint) for (const m of t.matchAll(STORES)) if (CALLER_VALUE.test(m[3])) callerAttrs.add(`${m[1].replace(/^flask\./, "")}.${m[2]}`)
+		return byName ? null : hint
 	}
 	const withHint = (name, file) => {
 		const h = hintFor(name, file)
@@ -398,6 +407,17 @@ export async function mapPyRoutes(root) {
 				const found = lookup(expr.text, file)
 				if (found?.kind === "object") return objects.get(key(found.file, found.name)) ?? null
 			}
+			// register_blueprint(construct_blueprint(...)): the factory's returned blueprint
+			if (expr.type === "call") {
+				const found = lookup(textOf(field(expr, "function")), file)
+				if (found?.kind !== "def" || found.node.type !== "function_definition") return null
+				let ret = null
+				walk(field(found.node, "body"), r => {
+					if (r.type === "function_definition" || r.type === "class_definition") return false
+					if (r.type === "return_statement" && r.namedChildren[0]?.type === "identifier") ret ??= r.namedChildren[0].text
+				})
+				return ret ? (objects.get(key(found.file, ret)) ?? null) : null
+			}
 			return null
 		}
 		for (const [file, fi] of info) {
@@ -502,7 +522,17 @@ export async function mapPyRoutes(root) {
 				}
 			}
 			for (const def of fi.defs.values()) {
-				if (def.node.type === "function_definition") visitDef(def, def.decorated)
+				if (def.node.type === "function_definition") {
+					visitDef(def, def.decorated)
+					// views declared inside a blueprint factory
+					walk(field(def.node, "body"), n => {
+						if (n.type === "class_definition") return false
+						if (n.type !== "decorated_definition") return
+						const inner = field(n, "definition")
+						if (inner?.type === "function_definition") visitDef({ node: inner, decorated: n, file, name: field(inner, "name").text }, n)
+						return false
+					})
+				}
 				// @ns.route("/x") class Thing(Resource)
 				if (def.node.type === "class_definition") {
 					for (const d of decoratorsOf(def.decorated)) {
