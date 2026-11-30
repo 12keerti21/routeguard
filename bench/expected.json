@@ -36,15 +36,14 @@
 	"go/go-gitea_gitea": {
 		"routes": 1222,
 		"findings": {
-			"HIGH BOLA POST /{username}/{reponame}/info/lfs/verify": "fp",
 			"HIGH BOLA PUT /<prefix>/_apis/pipelines/workflows/{run_id}/artifacts/{artifact_hash}/upload": "fp",
 			"HIGH BOLA PUT /<prefix>/_apis/pipelines/workflows/{run_id}/jobs/{job_id}/steps/{step_index}/summary": "fp",
 			"HIGH SHADOW_ROUTE GET /api/swagger": "fp",
 			"MEDIUM BOLA GET /-/ownername.png/{username}": "fp",
 			"MEDIUM BOLA GET /<prefix>/_apis/pipelines/workflows/{run_id}/artifacts/{artifact_hash}/download_url": "fp",
 			"MEDIUM BOLA GET /<prefix>/_apis/pipelines/workflows/{run_id}/artifacts/{artifact_id}/download": "fp",
+			"MEDIUM BOLA GET /api/packages/-/terraform/modules/{username}/{name}/{provider}/{version}/archive": "unreviewed",
 			"MEDIUM BOLA GET /api/v1/repos/{username}/{reponame}/actions/artifacts/{artifact_id}/zip/raw": "fp",
-			"MEDIUM BOLA POST /{username}/{reponame}/comments/{id}": "fp",
 			"MEDIUM RATE_LIMIT POST /api/internal/repo/{username}/{reponame}/info/lfs/locks/verify": "fp",
 			"MEDIUM RATE_LIMIT POST /api/internal/repo/{username}/{reponame}/info/lfs/verify": "fp",
 			"MEDIUM RATE_LIMIT POST /user/forgot_password": "tp",
@@ -136,8 +135,13 @@
 		}
 	},
 	"go/usememos_memos": {
-		"routes": 11,
-		"findings": {}
+		"routes": 103,
+		"findings": {
+			"HIGH BOLA ALL /file/attachments/{uid}": "unreviewed",
+			"HIGH BOLA ALL /file/attachments/{uid}/{filename}": "unreviewed",
+			"MEDIUM DATA_EXPOSURE GET /api/instance/profile": "unreviewed",
+			"MEDIUM RATE_LIMIT POST /api/auth/signin": "unreviewed"
+		}
 	},
 	"go/woodpecker-ci_woodpecker": {
 		"routes": 182,
@@ -271,7 +275,7 @@
 		}
 	},
 	"real/directus": {
-		"routes": 285,
+		"routes": 287,
 		"findings": {}
 	},
 	"real/etherpad-lite": {
@@ -294,7 +298,7 @@
 		"findings": {}
 	},
 	"real/habitica": {
-		"routes": 4,
+		"routes": 5,
 		"findings": {}
 	},
 	"real/hackathon-starter": {
@@ -396,8 +400,6 @@
 			"HIGH BOLA DELETE /sites/:siteId/glossary/:termId": "fp",
 			"HIGH BOLA DELETE /sites/:siteId/navigation/:navId": "fp",
 			"HIGH BOLA DELETE /system/mcp/clients/:clientId": "fp",
-			"HIGH BOLA DELETE /v2/Groups/:id": "fp",
-			"HIGH BOLA PATCH /v2/Groups/:id": "fp",
 			"HIGH BOLA POST /jobs/:jobId/retry": "fp",
 			"HIGH BOLA POST /schedule/:scheduleId/run": "fp",
 			"HIGH BOLA POST /sites/:siteId/approvals/rules": "fp",
@@ -415,18 +417,13 @@
 			"HIGH BOLA PUT /sites/:siteId/pages/:pageId/watch": "fp",
 			"HIGH BOLA PUT /sites/:siteId/storage": "fp",
 			"HIGH BOLA PUT /sites/:siteId/tree/folders/:folderId/color": "fp",
-			"HIGH BOLA PUT /v2/Groups/:id": "fp",
 			"MEDIUM BFLA GET /authentication/config": "fp",
 			"MEDIUM BFLA GET /config": "fp",
 			"MEDIUM BFLA GET /metrics": "fp",
 			"MEDIUM MASS_ASSIGNMENT POST /sites/:siteId/glossary": "fp",
 			"MEDIUM MASS_ASSIGNMENT PUT /sites/:siteId/glossary/:termId": "fp",
 			"MEDIUM NON_PROD_ROUTE POST /test": "fp",
-			"MEDIUM RATE_LIMIT POST /_oauth/register": "fp",
-			"MEDIUM RATE_LIMIT POST /sites/:siteId/auth/forgotPassword": "fp",
-			"MEDIUM RATE_LIMIT POST /sites/:siteId/auth/register": "fp",
-			"MEDIUM RATE_LIMIT POST /sites/:siteId/auth/resetPassword": "fp",
-			"MEDIUM RATE_LIMIT POST /sites/:siteId/auth/verifyEmail": "fp"
+			"MEDIUM RATE_LIMIT POST /_oauth/register": "fp"
 		}
 	},
 	"scan/HumanSignal_label-studio": {
@@ -434,7 +431,7 @@
 		"findings": {}
 	},
 	"scan/baserow_baserow": {
-		"routes": 805,
+		"routes": 808,
 		"findings": {
 			"MEDIUM BUSINESS_FLOW POST /field/{field_id}/workflow_actions/order": "fp",
 			"MEDIUM BUSINESS_FLOW POST /order": "fp",
@@ -446,6 +443,7 @@
 			"MEDIUM RATE_LIMIT POST /reset-password": "tp",
 			"MEDIUM RATE_LIMIT POST /send-reset-password-email": "fp",
 			"MEDIUM RATE_LIMIT POST /token-verify": "fp",
+			"MEDIUM RATE_LIMIT POST /two-factor-auth/verify": "unreviewed",
 			"MEDIUM RATE_LIMIT POST /user-source/{user_source_id}/token-auth": "tp",
 			"MEDIUM RATE_LIMIT POST /verify": "fp",
 			"MEDIUM RATE_LIMIT POST /verify-email": "fp",
@@ -467,7 +465,7 @@
 		}
 	},
 	"scan/makeplane_plane": {
-		"routes": 712,
+		"routes": 713,
 		"findings": {
 			"MEDIUM BOLA GET /api/public/anchor/{anchor}/intakes/{intake_id}/inbox-issues": "fp",
 			"MEDIUM BOLA GET /api/public/anchor/{anchor}/intakes/{intake_id}/intake-issues": "fp",
@@ -593,7 +591,7 @@
 		}
 	},
 	"scan2/hoppscotch_hoppscotch": {
-		"routes": 46,
+		"routes": 47,
 		"findings": {}
 	},
 	"scan2/immich-app_immich": {
@@ -616,7 +614,7 @@
 		}
 	},
 	"scan2/nocodb_nocodb": {
-		"routes": 561,
+		"routes": 564,
 		"findings": {
 			"MEDIUM BFLA POST /api/v2/public/abuse-reports": "fp",
 			"MEDIUM BOLA GET /api/v1/db/public/calendar-view/:sharedViewUuid": "fp",
@@ -634,7 +632,11 @@
 	"scan2/pretix_pretix": {
 		"routes": 1110,
 		"findings": {
+			"HIGH DATA_EXPOSURE POST /{organizer}/{event}/resend": "unreviewed",
 			"MEDIUM BOLA GET /forgot/recover": "fp",
+			"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/cart/voucher": "unreviewed",
+			"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/w/{cart_namespace}/cart/voucher": "unreviewed",
+			"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/{cart_namespace}/cart/voucher": "unreviewed",
 			"MEDIUM ERROR_LEAK (app-wide)": "fp",
 			"MEDIUM JWT (app-wide)": "fp",
 			"MEDIUM RATE_LIMIT POST /forgot": "fp",
