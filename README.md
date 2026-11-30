@@ -143,6 +143,9 @@ npx routeguard-cli verify ./my-api --base-url http://localhost:3000 --config ver
   the other user was refused on drops to LOW, and a confirmed one says so.
 - **Frameworks the scan cannot read.** `--openapi <spec>` adds the routes an OpenAPI or Swagger file
   lists, so Fastify, Koa or any other app can still be replayed.
+- **No code at all.** Record a session in the browser as the owner (DevTools → Network → Save all as
+  HAR) and pass `--har session.har` with no project folder. The API calls in it become the routes, and
+  the ids in it become the owner's ids: `routeguard verify --har session.har --base-url … --config …`.
 
 **Logins with several steps, one-time codes and DPoP.** A user's `login` can be a list of steps: each
 can `save` values from its answer for the next step (`{{name}}`), and `{{prompt:label}}` asks for a
