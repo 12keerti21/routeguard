@@ -84,3 +84,46 @@ test("an open route that lists every user", () => {
 	assert.equal(find("DATA_EXPOSURE", "GET /allusers").severity, "MEDIUM")
 	assert.equal(find("DATA_EXPOSURE", "GET /me/users"), undefined, "behind a login")
 })
+
+test("a frontend client wrapper, a record opened by a secret token, and a share link", () => {
+	assert.ok(!byRoute.has("POST /loginmethod/test"), "const testLoginMethod = body => client.post(url, body)")
+	assert.equal(find("BOLA", "POST /mcp/:flowId"), undefined, "timingSafeEqual on the record's token")
+	assert.equal(find("BOLA", "POST /shares/:share_id/files"), undefined, "a share link is opened by whoever holds it")
+})
+
+test("a global login with an allow-list, and a query scoped to the caller's workspace", () => {
+	const allowlist = mapRoutes(path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures/express-allowlist"))
+	const at = key => allowlist.find(r => `${r.method} ${r.path}` === key)
+	assert.equal(at("GET /api/v1/ping").auth, false, "listed in WHITELIST_URLS")
+	assert.equal(at("POST /api/v1/credentials/authorize/:credentialId").auth, true, "verifyToken for everything else")
+	assert.equal(bola(at("POST /api/v1/credentials/refresh/:credentialId")).owasp, "API1/API2: no auth at all")
+	assert.equal(bola(at("POST /api/v1/credentials/authorize/:credentialId")), null, "getActiveWorkspaceIdForRequest(req) in the query")
+})
+
+test("middleware judged by its body: refusals, roles, optional logins and status comparisons", () => {
+	const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures/behaviour")
+	const at = key => mapRoutes(dir).find(r => `${r.method} ${r.path}` === key)
+	assert.equal(at("GET /me").auth, true, "rejectWhenAnonymous refuses through deny(res) with 401")
+	assert.equal(at("DELETE /staff/posts/:id").role, true, "mustBeStaff(area) sends 403 on a role test")
+	assert.equal(at("GET /me").role, false)
+	assert.equal(at("GET /feed").auth, false, "an optional login refuses nobody")
+	assert.equal(at("GET /challenge").auth, false, "res.statusCode > 401 compares a status, it does not send one")
+	assert.equal(at("GET /inline").auth, true, "an inline middleware that sends 401")
+	assert.deepEqual([...at("GET /me").checks], [["rejectWhenAnonymous", "auth"]])
+})
+
+test("the caller is whatever the route's login put on the request", () => {
+	const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures/behaviour")
+	const routes = mapRoutes(dir)
+	const at = key => routes.find(r => `${r.method} ${r.path}` === key)
+	assert.deepEqual([...at("GET /posts/:id").callerFields], ["account"], "loadAccount sets req.account")
+	assert.equal(bola(at("GET /posts/:id")), null, "findOne({ author: req.account.id })")
+	assert.equal(bola(at("GET /drafts/:id")), null, "const { account } = req")
+	assert.ok(bola(at("GET /loose/:id")), "findById(id) ignores req.account")
+})
+
+test("a check judged once stands for the same name where its body is out of reach", () => {
+	const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures/behaviour")
+	const route = mapRoutes(dir).find(r => r.path === "/shared")
+	assert.equal(route.auth, true, "shared.rejectWhenAnonymous from a package borrows rejectWhenAnonymous's verdict")
+})

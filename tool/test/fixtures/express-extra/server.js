@@ -41,6 +41,14 @@ app.get("/system/liveness", (req, res) => res.send("ok"))
 app.get("/public/config", (req, res) => res.json({}))
 app.get("/allusers", async (req, res) => res.json(await userService.getAllUsers()))
 app.get("/me/users", auth, async (req, res) => res.json(await userService.getAllUsers()))
+app.post("/mcp/:flowId", async (req, res) => res.json(await flowByIdAndToken(req.params.flowId, req.headers.authorization)))
+app.post("/shares/:share_id/files", auth, async (req, res) => res.json(await Item.findById(req.params.share_id)))
+
+async function flowByIdAndToken(flowId, token) {
+	const flow = await Item.findOne({ where: { id: flowId } })
+	if (!crypto.timingSafeEqual(Buffer.from(flow.token), Buffer.from(token))) throw new Error("Invalid token")
+	return flow
+}
 
 // a route registered in a return statement is still a route
 function mountPages(webRouter) {

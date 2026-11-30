@@ -112,6 +112,20 @@ test("drf: an object-level permission does not cover a query that skips get_obje
 	assert.ok(!has("BOLA", "GET /plan/{pk}/summary"), "self.get_object() runs the object permission")
 })
 
+test("flask: views declared inside a blueprint factory, a dict .get and a rule check", async () => {
+	const { byRoute, has } = await scan("flask-factory")
+	assert.ok(byRoute.has("DELETE /queue/jobs/{job_id}"), "register_blueprint(queue.construct_blueprint(...)) with the factory's nested views")
+	assert.ok(has("BOLA", "DELETE /queue/jobs/{job_id}"))
+	assert.ok(!has("SSRF", "POST /queue/steps"), "browsersteps_sessions.get(id) reads a dict")
+	assert.ok(!has("RATE_LIMIT", "POST /queue/verify-condition-single-rule"), "verifies a rule, not a code")
+})
+
+test("flask: the caller is whatever the app's own login decorator put on g", async () => {
+	const { has } = await scan("callerattrs")
+	assert.ok(!has("BOLA", "GET /notes/{note_id}"), "g.mbr = load_member(token), then owner_id=g.mbr.id")
+	assert.ok(has("BOLA", "GET /loose/{note_id}"))
+})
+
 test("a directory with no Python files maps no Python routes", async () => {
 	assert.equal((await mapPyRoutes(new URL("./fixtures/app", import.meta.url).pathname)).length, 0)
 })

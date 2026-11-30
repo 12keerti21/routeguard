@@ -130,3 +130,16 @@ test("cross-parent: a child loaded by its own id under a parent the checks run o
 	assert.equal(cross("DELETE /api/repos/:owner/:repo/checked/:id"), undefined, "issue := GetIssueByID(comment.IssueID); issue.RepoID != repo")
 	assert.equal(cross("GET /api/repos/:owner/:repo/hooks/:id/deliveries"), undefined, "GetRepoHook(repo.ID, hookID) checked the id once")
 })
+
+test("a runner registering with its issued token, and a login handed to the identity provider", async () => {
+	const { has } = await scan("runners")
+	assert.ok(!has("BFLA", "POST /api/internal/runners"), "register.RegistrationToken")
+	assert.ok(has("BFLA", "POST /api/internal/reset"))
+	assert.ok(!has("RATE_LIMIT", "POST /api/auth/oidc/{provider}/login"))
+})
+
+test("the caller is whatever the app's own login stored on the context", async () => {
+	const { has } = await scan("callerkeys")
+	assert.ok(!has("BOLA", "GET /api/notes/:id"), "c.Set(\"mbr\", member) in Gatekeeper, then owner_id = m.ID")
+	assert.ok(has("BOLA", "GET /api/loose/:id"))
+})

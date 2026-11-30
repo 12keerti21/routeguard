@@ -2,6 +2,11 @@ import { test, before, after } from "node:test"
 import assert from "node:assert/strict"
 import http from "node:http"
 import { createHash, createPublicKey, verify as verifySignature } from "node:crypto"
+import { execFile } from "node:child_process"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
 import { verify, joinUrl } from "../src/verify.js"
 
 // a tiny app with one route of each kind; tokens "token-a" (owner of note 1) and "token-b"
@@ -209,4 +214,21 @@ test("a base URL with a path keeps it, without doubling it", () => {
 	assert.equal(joinUrl("http://h/api/v1", "/repos/x").href, "http://h/api/v1/repos/x")
 	assert.equal(joinUrl("http://h/api/v1", "/api/v1/repos/x").href, "http://h/api/v1/repos/x")
 	assert.equal(joinUrl("http://h", "/repos/x").href, "http://h/repos/x")
+})
+
+test("verify replays the routes an OpenAPI file lists and saves what the app answered", async () => {
+	const dir = mkdtempSync(path.join(os.tmpdir(), "routeguard-"))
+	try {
+		writeFileSync(path.join(dir, "openapi.json"), JSON.stringify({ security: [{ bearer: [] }], paths: { "/leaky/{id}": { get: {} }, "/scoped/{id}": { get: {} } } }))
+		writeFileSync(path.join(dir, "verify.json"), JSON.stringify({ ...config, discover: false }))
+		const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), "../bin/cli.js")
+		// async: the test server answers on this same event loop
+		await new Promise(resolve => execFile("node", [cli, "verify", dir, "--base-url", baseUrl, "--config", path.join(dir, "verify.json"), "--openapi", path.join(dir, "openapi.json"), "--save-observed"], resolve))
+		const saved = JSON.parse(readFileSync(path.join(dir, ".routeguard-observed.json"), "utf8"))
+		assert.equal(saved.routes["GET /leaky/:id"].verdict, "CONFIRMED")
+		assert.equal(saved.routes["GET /scoped/:id"].verdict, "PROTECTED")
+		assert.equal(saved.routes["GET /scoped/:id"].anonymous, 401)
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
 })
