@@ -143,3 +143,11 @@ test("the caller is whatever the app's own login stored on the context", async (
 	assert.ok(!has("BOLA", "GET /api/notes/:id"), "c.Set(\"mbr\", member) in Gatekeeper, then owner_id = m.ID")
 	assert.ok(has("BOLA", "GET /api/loose/:id"))
 })
+
+test("grpc-gateway: routes from the proto's http options, the auth interceptor and its public methods", async () => {
+	const { byRoute, has } = await scan("grpcgw")
+	assert.equal(byRoute.get("GET /api/v1/notes/:name").auth, false, "listed in publicMethods")
+	assert.equal(byRoute.get("DELETE /api/v1/notes/:name").auth, true, "ChainUnaryInterceptor(…AuthenticationInterceptor)")
+	assert.ok(has("BOLA", "DELETE /api/v1/notes/:name"), "request.GetName() reaches the driver unscoped")
+	assert.ok(!has("BOLA", "PATCH /api/v1/notes/:name"), "CreatorID: &user.ID from fetchCurrentUser")
+})

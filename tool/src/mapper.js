@@ -13,7 +13,7 @@ const FRAMEWORK = [
 
 // objects that register routes: router, app, api, apiRouter, server (not cache.get or map.get)
 const ROUTER_OWNER = /router|^app$|app\b|^api|route|server/i
-const METHODS = new Set(["get", "post", "put", "patch", "delete", "all", "options", "head"])
+const METHODS = new Set(["get", "post", "put", "patch", "delete", "del", "all", "options", "head"])
 // static and frontend code holds no Express routes; juice-shop keeps challenge snippets in data/static
 const SKIP_DIRS = new Set([
 	"node_modules", "dist", "build", "coverage", "client", "frontend", "public", "static",
@@ -256,9 +256,45 @@ function inlineLogin(fn) {
 	return login ? allow : null
 }
 
+// Fastify: hooks that run before the handler, in a route's options or on the whole plugin
+const FASTIFY_HOOKS = ["onRequest", "preParsing", "preValidation", "preHandler", "beforeHandler"]
+const fastifyHooks = obj =>
+	obj?.type === "ObjectExpression"
+		? obj.properties.filter(p => FASTIFY_HOOKS.includes(p.key?.name)).flatMap(p => (p.value.type === "ArrayExpression" ? p.value.elements : [p.value]))
+		: []
+const prop = (obj, name) => obj.properties.find(p => (p.key?.name ?? p.key?.value) === name)?.value
+// options.prefix + "articles": the plugin's prefix is the mount's business, the rest is the path
+const fastifyPath = node => {
+	if (node?.type === "BinaryExpression" && isMemberNode(node.left) && node.left.property?.name === "prefix") {
+		const rest = stringValue(node.right)
+		return rest === null ? null : `/${rest.replace(/^\//, "")}`
+	}
+	return stringValue(node)
+}
+
+const optionalLogin = node =>
+	isCallNode(node) &&
+	node.arguments.some(a => a.type === "ObjectExpression" && a.properties.some(p => (p.key?.name === "passthrough" && p.value?.value === true) || (p.key?.name === "credentialsRequired" && p.value?.value === false)))
+
+// Koa: router.routes() mounts the router itself, router.allowedMethods() is plumbing
+function koaToExpress(node) {
+	if (!node || typeof node.type !== "string") return node
+	for (const key of Object.keys(node)) {
+		if (key === "loc") continue
+		const child = node[key]
+		const fix = c => {
+			if (isCallNode(c) && isMemberNode(c.callee) && c.arguments.length === 0 && ["routes", "middleware"].includes(c.callee.property?.name) && c.callee.object.type === "Identifier") return c.callee.object
+			return koaToExpress(c)
+		}
+		if (Array.isArray(child)) node[key] = child.filter(c => !(isCallNode(c) && c.callee?.property?.name === "allowedMethods")).map(c => (c && typeof c.type === "string" ? fix(c) : c))
+		else if (child && typeof child.type === "string") node[key] = fix(child)
+	}
+	return node
+}
+
 function scanFile(file) {
 	siteFile = file
-	const ast = parseFile(file)
+	const ast = koaToExpress(parseFile(file))
 	const result = {
 		file,
 		requires: new Map(),
@@ -278,6 +314,8 @@ function scanFile(file) {
 		functions: new Map(),
 		wrapped: new Map(),
 		aliases: new Map(),
+		// koaJwt({ passthrough: true }), expressjwt({ credentialsRequired: false }): a token is read, not required
+		optional: new Set(),
 		frameworks: new Set()
 	}
 	if (!ast) return result
@@ -337,6 +375,9 @@ function scanFile(file) {
 			if (target) for (const sp of node.specifiers) if (sp.local) result.reexportNamed.set(sp.exported.name ?? sp.exported.value, { file: target, name: sp.local.name })
 		}
 
+		if (node.type === "AssignmentExpression" && nameOf(node.left) === "module.exports" && optionalLogin(node.right)) result.optional.add("default")
+		if (node.type === "ExportDefaultDeclaration" && optionalLogin(node.declaration)) result.optional.add("default")
+		if (node.type === "VariableDeclarator" && node.id.type === "Identifier" && optionalLogin(node.init)) result.optional.add(node.id.name)
 		if (node.type === "AssignmentExpression" && nameOf(node.left) === "module.exports" && node.right.type === "Identifier")
 			result.defaultExport = node.right.name
 		if (node.type === "ExportDefaultDeclaration")
@@ -461,6 +502,25 @@ function scanFile(file) {
 			return
 		}
 
+		// fastify.addHook("onRequest", fastify.authenticate): every route of this plugin
+		if (method === "addHook" && FASTIFY_HOOKS.includes(stringValue(first)) && rest[0]) {
+			result.uses.push({ owner, middleware: flattenMiddleware([rest[0]]), idents: [], line })
+			return
+		}
+		// fastify.route({ method: "GET", url: "/x", onRequest: [auth], handler })
+		if (method === "route" && first?.type === "ObjectExpression" && prop(first, "handler")) {
+			const methods = prop(first, "method")
+			const list = methods?.type === "ArrayExpression" ? methods.elements.map(stringValue) : [stringValue(methods)]
+			const routePath = fastifyPath(prop(first, "url") ?? prop(first, "path"))
+			if (routePath === null) return
+			for (const m of list.filter(Boolean)) result.routes.push(routeEntry(owner, m.toLowerCase(), routePath, [...fastifyHooks(first), prop(first, "handler")], line))
+			return
+		}
+		// fastify.get("/x", { preHandler: [auth] }, handler)
+		if (METHODS.has(method) && rest.length > 1 && rest[0].type === "ObjectExpression" && fastifyPath(first) !== null) {
+			result.routes.push(routeEntry(owner, method, fastifyPath(first), [...fastifyHooks(rest[0]), ...rest.slice(1)], line))
+			return
+		}
 		if (!METHODS.has(method)) return
 		if (consumed.has(node) && !isFunctionNode(unwrapHandler(node.arguments.at(-1))) && !/router|^app$|server/i.test(nameOf(chainRootNode(node.callee.object)) ?? "")) return
 		if (routePath !== null && rest.length > 0) {
@@ -570,7 +630,7 @@ function routeEntry(owner, method, routePath, args, line) {
 			.map(unwrapHandler)
 			.filter(isFunctionNode),
 		owner,
-		method: method.toUpperCase(),
+		method: method === "del" ? "DELETE" : method.toUpperCase(),
 		path: routePath,
 		middleware: flattenMiddleware(args.slice(0, -1)),
 		handler: nameOf(args.at(-1)) ?? "?",
@@ -927,6 +987,24 @@ export function mapRoutes(root) {
 	}
 	behaviour.clear()
 
+	// jwt, where jwt = koaJwt({ passthrough: true }) here or in the file it comes from
+	function optionalName(name) {
+		for (const site of sites.get(name) ?? []) {
+			if (site.node.type !== "Identifier") continue
+			const scan = byFile.get(site.file)
+			if (scan?.optional.has(site.node.name)) return true
+			const from = scan?.requires.get(site.node.name) ?? scan?.named.get(site.node.name)?.file
+			const exported = scan?.named.get(site.node.name)?.name
+			if (from && byFile.get(from)?.optional.has(scan.requires.has(site.node.name) ? "default" : exported)) return true
+		}
+		return false
+	}
+	const optionalNames = new Map()
+	const markOptional = list => list.map(m => {
+		if (!optionalNames.has(m)) optionalNames.set(m, optionalName(m))
+		return optionalNames.get(m) ? `${m}(optional)` : m
+	})
+
 	const routes = []
 	for (const scan of scans) {
 		for (const route of scan.routes) {
@@ -944,6 +1022,7 @@ export function mapRoutes(root) {
 				]
 				const fullPath = joinPath(joinPath(ctx.prefix, local.prefix), route.path)
 				middleware.unshift(...crossFileUses(scan.file, fullPath))
+				middleware.splice(0, middleware.length, ...markOptional(middleware))
 				// the global login's allow-list opens the routes it names
 				middleware.forEach((m, i) => {
 					const allow = m.match(/^inlineAuth\(except:(.*)\)$/)

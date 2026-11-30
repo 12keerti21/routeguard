@@ -92,6 +92,8 @@ function identity(fn, route) {
 		(isMember(n, req) && (IDENTITY_KEYS.has(n.property.name) || fields.has(n.property.name))) ||
 		(bodyIsCaller && isMemberNode(n) && isMember(n.object, req, "body") && BODY_USER_FIELD.test(n.property.name ?? "")) ||
 		isMember(n, res, "locals") ||
+		// Koa: ctx.state.user
+		(isMemberNode(n) && isMember(n.object, req, "state") && (IDENTITY_KEYS.has(n.property?.name) || fields.has(n.property?.name))) ||
 		(n.type === "Identifier" && names.has(n.name)) ||
 		(isCallNode(n) &&
 			n.arguments.some(a => a.type === "Identifier" && a.name === req) &&

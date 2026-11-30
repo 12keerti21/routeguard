@@ -204,7 +204,12 @@ export function dataExposurePy(route) {
 				const key = pyString(field(n, "key"))
 				const value = field(n, "value")
 				// "password": user.password, not "secret": book.secret_content
-				if (key && SECRET_FIELD.test(key) && value?.type === "attribute" && SECRET_FIELD.test(field(value, "attribute").text)) hits.push({ file, line: lineOf(n), what: `"${key}": ${value.text}` })
+				// /order/{order}/{secret}: the caller already holds the secret the page shows back
+				const inUrl = new RegExp(`[{<](\\w+:)?${field(value ?? n, "attribute")?.text ?? "\\0"}[}>]`).test(route.path)
+				// get_email_context(order=…, secret=…): mailed to the record's own address, not sent back
+				let mailed = false
+				for (let p = n.parent, i = 0; p && i < 8; p = p.parent, i++) if ((p.type === "call" && /mail|email|notif/i.test(callName(p))) || (p.type === "function_definition" && /mail|email|notif/i.test(field(p, "name")?.text ?? ""))) mailed = true
+				if (key && SECRET_FIELD.test(key) && value?.type === "attribute" && SECRET_FIELD.test(field(value, "attribute").text) && !inUrl && !mailed) hits.push({ file, line: lineOf(n), what: `"${key}": ${value.text}` })
 			}
 			if (n.type === "call" && /^(model_to_dict|vars)$/.test(callName(n)) && /return|jsonify|Response|JsonResponse/.test(n.parent?.parent?.text?.slice(0, 40) ?? "")) hits.push({ file, line: lineOf(n), what: `${callName(n)}(…) of a whole record`, weak: true })
 			if (n.type === "call" && depth < 2) {
@@ -315,7 +320,23 @@ export function ssrfPy(route) {
 	}
 }
 
-export const PY_RULES = [bolaPy, bflaPy, massAssignmentPy, dataExposurePy, ssrfPy]
+// API5: class GymConfigUpdateView(WgerFormMixin, UpdateView): permission_required = "config.change_gymconfig",
+// with nothing in its classes that reads it
+export function unenforcedPermissionPy(route) {
+	if (!route.middleware.includes("unenforced_permission_attr") || route.role) return null
+	const write = !["GET", "HEAD"].includes(route.method)
+	return {
+		rule: "BFLA",
+		owasp: "API5:2023 Broken Function Level Authorization",
+		severity: write || route.method === "ALL" ? "HIGH" : "MEDIUM",
+		route: `${route.method} ${route.path}`,
+		where: `${route.file}:${route.line}`,
+		message: `The view sets permission_required, but none of its classes enforces it (no PermissionRequiredMixin), so ${route.auth ? "any signed-in user" : "anyone"} reaches it.`,
+		fix: "Add PermissionRequiredMixin (or the project's own permission mixin) to the view's bases."
+	}
+}
+
+export const PY_RULES = [bolaPy, bflaPy, massAssignmentPy, dataExposurePy, ssrfPy, unenforcedPermissionPy]
 
 const randomIds = route => {
 	const params = (route.path.match(/[:{<](?:\w+:)?(\w+)/g) ?? []).map(p => p.replace(/^[:{<](\w+:)?/, ""))

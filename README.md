@@ -60,13 +60,17 @@ node bin/cli.js <path-to-your-api> --fail-on HIGH  # exit 2 only on HIGH finding
 Requires Node 20 or later, and no Go toolchain. It reads:
 
 - **Express**: JavaScript and TypeScript, `require` and `import`, monorepos and package.json `#imports`.
+- **Koa** (koa-router and @koa/router: `router.routes()` mounts, prefixes, `ctx.state.user`, optional
+  `koa-jwt`) and **Fastify** (`fastify.route({...})`, `onRequest`/`preHandler` hooks in route options
+  and `addHook` on a plugin).
 - **Decorator controllers**: NestJS `@Controller` (with `@UseGuards`, `@Public`, `APP_GUARD` and
   `setGlobalPrefix`), routing-controllers and n8n's `@RestController`.
 - **Go**: Gin, Echo, Fiber, chi, gorilla/mux, httprouter and `net/http` (including Go 1.22 patterns such
   as `"GET /items/{id}"`). Routers are followed through groups, sub-routers, mounts, routers kept in
   struct fields and routers passed to other packages; middleware is read from `Use`, group arguments,
   wrapped handlers (`auth(h)`) and wrapped muxes (`auth(mux)`), and auth checks made first thing in a
-  handler count too.
+  handler count too. gRPC services exposed through grpc-gateway or Connect are read from the
+  `google.api.http` options in `.proto` files, with the auth interceptor and its list of public methods.
 - **Python**: Flask (blueprints, `add_url_rule`, Flask-RESTful and RESTX resources, MethodView, and
   connexion's OpenAPI `operationId` routes), FastAPI (`include_router` prefixes, router and route
   dependencies, `Depends` and `Annotated` parameters, class-based controllers) and Django with Django REST
@@ -256,7 +260,7 @@ Leave out the rule name to silence every rule for that route.
 - Static analysis trusts what a check returns. If `canEdit()` itself has a logic bug, only `verify` against a running app will show it.
 - Probes only see what the sampled routes return: a clean result means none of those leaked, not that no route does.
 - Static analysis cannot know an id is unguessable. Capability links need a `routeguard-ignore` comment.
-- Express, decorator controllers, Go and Python only for now. Fastify, Koa and hapi get a warning instead of results.
+- Express, Koa, Fastify, decorator controllers, Go and Python only for now. hapi and others get a warning instead of results; `verify --openapi` or `--har` still tests them.
 - Python routes registered through a project's own routing layer, or added dynamically, may be missed.
 - Go routes registered from data at runtime, or through a project's own routing layer, may be missed or left with an unresolved `<prefix>`.
 
