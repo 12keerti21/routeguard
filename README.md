@@ -76,6 +76,32 @@ Requires Node 20 or later, and no Go toolchain. It reads:
 Go and Python are parsed with tree-sitter, so no Go or Python install is needed, and a repository with
 several languages gets all of them.
 
+### Teach it your project
+
+Every codebase names its checks differently. `learn` shows what the scan made of yours:
+
+```bash
+npx routeguard-cli learn ./my-api          # checks it read, checks it could not, open routes
+npx routeguard-cli learn ./my-api --write  # also saves a starting .routeguard.json
+```
+
+Correct anything it got wrong in `.routeguard.json` at the project root (or pass `--rules <file>`):
+
+```json
+{
+  "auth": ["gatekeeper"],
+  "role": ["hasCapability"],
+  "public": ["/status", "/api/v1/ping"],
+  "capabilityParams": ["slug"],
+  "ignorePaths": ["packages/ui/**", "scripts/**"]
+}
+```
+
+- `auth` and `role`: middleware, decorator or dependency names that are a login or a role check.
+- `public`: path prefixes that are open on purpose; missing-login findings on them are dropped.
+- `capabilityParams`: URL parameters that are unguessable keys, such as share links.
+- `ignorePaths`: files to leave out, such as a frontend's API client.
+
 ### Confirm findings against a running app
 
 Static analysis says where a check *looks* missing. `verify` proves it: it replays routes against a
@@ -112,6 +138,11 @@ npx routeguard-cli verify ./my-api --base-url http://localhost:3000 --config ver
   parents of their own: `"other": { …, "params": { "owner": "bob", "repo": "bobs-repo" } }`. The other
   user then requests the owner's comment id under their own repository, where their role holds, and a
   success is confirmed.
+- **Keep what the app answered.** `--save-observed` writes `.routeguard-observed.json` in the project.
+  Later scans read it: a route that refused anonymous requests counts as signed-in, a static finding
+  the other user was refused on drops to LOW, and a confirmed one says so.
+- **Frameworks the scan cannot read.** `--openapi <spec>` adds the routes an OpenAPI or Swagger file
+  lists, so Fastify, Koa or any other app can still be replayed.
 
 **Logins with several steps, one-time codes and DPoP.** A user's `login` can be a list of steps: each
 can `save` values from its answer for the next step (`{{name}}`), and `{{prompt:label}}` asks for a
@@ -208,11 +239,14 @@ Leave out the rule name to silence every rule for that route.
    whole path or router.
 2. **Read the handlers.** Finds each route's handler, even in another file, a controller object or a
    wrapper like `catchAsync(...)`.
-3. **Follow the data.** For object-level checks, traces the URL id from the handler into the
+3. **Judge checks by what they do.** A middleware that refuses with 401 is a login and one that refuses
+   with 403 on a role test is a role check, whatever it is called. Whatever a login stores on the
+   request (`req.member`, `c.Set("mbr", m)`, `g.account`) is taken as the caller from then on.
+4. **Follow the data.** For object-level checks, traces the URL id from the handler into the
    services it calls. It looks for the caller (`req.user`, `c.Get("userID")`, `ctx.Value(userKey)`)
    limiting that id along the way: in the query, in a comparison, or in a check such as
    `canEdit(user, course)`.
-4. **Report.** Each finding has a severity, the OWASP category, the file and line, and a fix.
+5. **Report.** Each finding has a severity, the OWASP category, the file and line, and a fix.
 
 ## Limits
 
@@ -233,7 +267,12 @@ Tested on deliberately vulnerable APIs, 18 open-source Express apps (about 1,950
 
 ```bash
 cd tool && npm test
+node bench/run.js            # from the repo root: the pinned open-source apps in bench/corpus.json
 ```
+
+The benchmark clones each app at a fixed commit, scans it and compares with `bench/expected.json`,
+where findings are labelled `tp`, `fp` or `unreviewed`. It fails when a labelled true positive is no
+longer found; `--update` records the current findings and keeps the labels.
 
 Tests run every check against a small fixture app that has a vulnerable and a safe version of each
 pattern.
