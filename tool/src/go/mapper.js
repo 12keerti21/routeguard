@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
 import { classify, ignoredRules } from "../mapper.js"
 import { callerKeys } from "./flow.js"
+import { gatewayRpcs, listedRpcs } from "./grpc.js"
 import { initGo, listGoFiles, parseGo, walk, field, lineOf, stringValue, calleeName, calleeObject, args, paramsOf, resultsOf, baseType, qualType } from "./ast.js"
 
 const FRAMEWORKS = [
@@ -732,6 +733,32 @@ export async function mapGoRoutes(root) {
 				})
 				routes.push(route)
 			}
+		}
+	}
+	// grpc-gateway: each rpc with an HTTP binding is a route, handled by the Go method of the same name
+	const rpcs = gatewayRpcs(root)
+	if (rpcs.length) {
+		const { open, admin } = listedRpcs(files)
+		// an interceptor that signs callers in: grpc.ChainUnaryInterceptor(…, NewGRPCAuthInterceptor(…).AuthenticationInterceptor)
+		const guarded = files.some(f => /((Chain)?UnaryInterceptor|connect\.WithInterceptors)\([\s\S]{0,800}?Auth/.test(readFileSync(f, "utf8")))
+		for (const rpc of rpcs) {
+			// the server's own method, not the generated client or the Unimplemented stub in *.pb.go
+			const impl = (methods.get(rpc.rpc) ?? []).find(m => !/\.pb(\.gw)?\.go$/.test(m.file) && !/Client$|^Unimplemented/.test(m.recv) && (paramsOf(m.node)[1]?.type ?? "").endsWith(rpc.request))
+			if (!impl || routes.some(r => r.method === rpc.method && r.path === rpc.path)) continue
+			const request = paramsOf(impl.node)[1]?.name
+			const fn = { node: impl.node, file: impl.file }
+			const middleware = [...(guarded && !open.has(rpc.full) ? ["grpcAuthInterceptor"] : []), ...(admin.has(rpc.full) ? ["adminOnlyMethod"] : []), ...handlerChecks(fn)]
+			const { auth, role } = classifyGo(middleware)
+			const route = { method: rpc.method, path: rpc.path, middleware, auth, role, handler: rpc.rpc, file: path.relative(root, impl.file), line: lineOf(impl.node), framework: "grpc-gateway", anchored: true, lang: "go" }
+			Object.defineProperties(route, {
+				go: { value: { fn, ctx, grpcRequest: request } },
+				root: { value: root },
+				rootFile: { value: moduleOf(impl.file) },
+				conditional: { value: null },
+				ignored: { value: ignoredRules(impl.file, lineOf(impl.node)) },
+				guards: { value: [] }
+			})
+			routes.push(route)
 		}
 	}
 	Object.defineProperty(routes, "goContext", { value: ctx })

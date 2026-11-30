@@ -67,6 +67,8 @@ function requestPredicates(req, bodyIsCaller, callerFields = new Set(), res = nu
 		isId: n => isMember(n, req, "params") || (isMemberNode(n) && isMember(n.object, req, "params")),
 		isCaller: n =>
 			(isMember(n, req) && (IDENTITY_KEYS.has(n.property.name) || callerFields.has(n.property.name))) ||
+			// Koa: ctx.state.user
+			(isMemberNode(n) && isMember(n.object, req, "state") && (IDENTITY_KEYS.has(n.property?.name) || callerFields.has(n.property?.name))) ||
 			// res.locals.account, set by this route's login
 			(res && isMemberNode(n) && isMember(n.object, res, "locals") && callerFields.has(n.property?.name)) ||
 			(bodyIsCaller && isMemberNode(n) && isMember(n.object, req, "body") && BODY_USER_FIELD.test(n.property.name ?? "")) ||

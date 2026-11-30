@@ -65,7 +65,7 @@ export function judgeBody(fn, file, resolve, depth = 0, seen = new Set()) {
 			const name = propName(n.left.property)
 			if (CALLER_FIELD.test(name ?? "")) out.setsCaller = true
 			const on = n.left.object
-			const onRequest = (on.type === "Identifier" && /^(req|request)$/.test(on.name)) || (isMemberNode(on) && propName(on.property) === "locals")
+			const onRequest = (on.type === "Identifier" && /^(req|request)$/.test(on.name)) || (isMemberNode(on) && ["locals", "state"].includes(propName(on.property)))
 			// req.member = …, or anything = decoded token; req.entity = await getEntity(id) is the record, not the caller
 			if (name && onRequest && !REQUEST_PART.test(name) && (CALLER_NAME.test(name) || fromToken(n.right))) out.fields.add(name)
 		}

@@ -9,7 +9,7 @@ import { initPy, listPyFiles, parsePy, walk, field, lineOf, pyString, callName, 
 
 const VERBS = ["get", "post", "put", "patch", "delete", "head", "options"]
 // middleware and decorators that run on a route but say nothing about who is calling
-const NOT_ENFORCED = /get_db\b|generate_session|get_session|db_session|sessionmaker|SessionLocal|SessionDep|get_async_session|get_locale|translator|get_settings|pagination|optional|maybe|limit|throttle|cache|csrf|cors|gzip|logger|logging|log_request|access_log|trace|swagger|doc|deprecat|validate|schema|marshal|expect|response|inject|transaction|atomic|timer|metric|vary|never_cache|cached|etag|require_http_methods|require_(GET|POST|safe)|api_view|staticmethod|classmethod|property|wraps|response_model|db_session|with_session|use_kwargs|use_args|doc_|tags?$/i
+const NOT_ENFORCED = /unenforced|get_db\b|generate_session|get_session|db_session|sessionmaker|SessionLocal|SessionDep|get_async_session|get_locale|translator|get_settings|pagination|optional|maybe|limit|throttle|cache|csrf|cors|gzip|logger|logging|log_request|access_log|trace|swagger|doc|deprecat|validate|schema|marshal|expect|response|inject|transaction|atomic|timer|metric|vary|never_cache|cached|etag|require_http_methods|require_(GET|POST|safe)|api_view|staticmethod|classmethod|property|wraps|response_model|db_session|with_session|use_kwargs|use_args|doc_|tags?$/i
 const AUTH_NAME = /auth|login|logged|jwt|token|session|signed|current_?user|active_?user|require_?user|protect|bearer|api_?key|basic|oauth|oidc|keycloak|IsAuthenticated|permission|verified|get_current|requires/i
 const ROLE_NAME = /staff_member_required|admin|superuser|staff|role|permission_required|IsAdminUser|DjangoModelPermissions|DjangoObjectPermissions|scope|privilege|owner_?required|roles?_required|group_required|user_passes_test|PermissionRequired|has_?perm|rbac|acl|moderator|manager/i
 // DRF permission classes: AllowAny makes a view public whatever the defaults say
@@ -240,7 +240,10 @@ export async function mapPyRoutes(root) {
 		const out = [cls]
 		for (const b of cls.bases ?? []) {
 			const found = lookup(b, cls.file)
-			const target = found?.kind === "def" && found.methods ? found : (classes.get(b.split(".").at(-1)) ?? [])[0]
+			// from django.views.generic import UpdateView: a library class, not the project's own UpdateView elsewhere
+			const imp = info.get(cls.file)?.imports.get(b.split(".")[0])
+			const imported = imp && ![...moduleFiles.keys()].some(m => m === imp.module || m.startsWith(`${imp.module}.`))
+			const target = found?.kind === "def" && found.methods ? found : imported ? null : (classes.get(b.split(".").at(-1)) ?? [])[0]
 			if (target && target.node.id !== cls.node.id) out.push(...lineage(target, seen))
 		}
 		return out
@@ -831,13 +834,25 @@ export async function mapPyRoutes(root) {
 			// authentication_classes = [ScimTokenAuth], get_authenticators() returning one: a machine credential
 			const authenticators = lineage(cls).flatMap(c => [classAttr(c, "authentication_classes"), c.methods?.get("get_authenticators")?.node].filter(Boolean).flatMap(n => textOf(n).match(/\w*(Token|Key|Scim)\w*Auth\w*/gi) ?? []))
 			mixins.push(...authenticators)
-			const isDrf = allBases(cls).some(b => /APIView|ViewSet|GenericAPIView|Mixin$/.test(b))
+			// DRF mixins are ListModelMixin and the like; WgerFormMixin is a Django form mixin
+			const isDrf = allBases(cls).some(b => /APIView|ViewSet|GenericAPIView|ModelMixin$/.test(b))
 			// WgerPermission with only has_object_permission: an owner check that runs through get_object(), not a role
 			const objectLevel = n => {
 				const c = (classes.get(n) ?? [])[0]
 				return Boolean(c?.methods?.has("has_object_permission")) && !/is_staff|is_superuser|\.has_perms?\(|role|admin|groups/.test(field(c.methods.get("has_permission")?.node, "body")?.text ?? "")
 			}
 			const effective = (names ?? (isDrf ? defaultPermissions : [])).map(n => (objectLevel(n) ? "objectLevelAuth" : n))
+			// permission_required = "app.change_x" does nothing alone: PermissionRequiredMixin, or a mixin of the
+			// project whose code reads the attribute, enforces it
+			const readsAttr = attr => lineage(cls).some(c => [...(c.methods?.values() ?? [])].some(m => m.node.text.includes(attr)))
+			// DRF permission classes may read it themselves (ViewClassPermission), so only plain Django views count
+			if (!isDrf && classAttr(cls, "permission_required") && !allBases(cls).some(b => /PermissionRequired/.test(b)))
+				mixins.push(readsAttr("permission_required") ? "permission_required" : "unenforced_permission_attr")
+			if (classAttr(cls, "login_required")?.type === "true" && readsAttr("login_required")) mixins.push("login_required")
+			// form_class = AuthenticationForm whose clean() calls rate_limit("customer_login", …)
+			const form = classAttr(cls, "form_class")
+			const formCls = form && lookup(form.text, cls.file)
+			if (formCls?.node && /rate_?limit|throttl|ratelimit/i.test(lineage(formCls).map(c => c.node.text).join("\n"))) mixins.push("rateLimitedForm")
 			return { names: [...effective, ...mixins, ...decs], public: Boolean(names && names.length && names.every(n => PUBLIC_PERMISSION.test(n))) }
 		}
 		function viewSetRoutes(cls, base, mw, anchored, file, line) {
