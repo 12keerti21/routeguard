@@ -127,3 +127,28 @@ test("a check judged once stands for the same name where its body is out of reac
 	const route = mapRoutes(dir).find(r => r.path === "/shared")
 	assert.equal(route.auth, true, "shared.rejectWhenAnonymous from a package borrows rejectWhenAnonymous's verdict")
 })
+
+test("koa: router.routes() mounts, router.del, an optional koa-jwt and ctx.state.user", () => {
+	const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures/koa")
+	const routes = mapRoutes(dir)
+	const at = key => routes.find(r => `${r.method} ${r.path}` === key)
+	assert.ok(at("DELETE /api/notes/:id"), "router.del under /api, through api.use(notes) and root.use(\"/api\", api.routes())")
+	assert.equal(at("GET /api/public").auth, false, "koaJwt({ passthrough: true }) lets anyone through")
+	assert.equal(at("GET /api/notes/:id").auth, true)
+	assert.equal(bola(at("GET /api/notes/:id")), null, "findOne({ owner: ctx.state.user.id })")
+	assert.ok(bola(at("DELETE /api/notes/:id")))
+})
+
+test("fastify: route(), hooks in route options and on the plugin, and an options prefix", () => {
+	const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures/fastify")
+	const routes = mapRoutes(dir)
+	const at = key => routes.find(r => `${r.method} ${r.path}` === key)
+	assert.equal(at("GET /notes/:id").auth, true, "onRequest: [server.authenticate], url: options.prefix + \"notes/:id\"")
+	assert.equal(at("DELETE /notes/:id").auth, true, "preHandler: server.authenticate, method: [\"DELETE\"]")
+	assert.equal(at("GET /drafts/:id").auth, true, "server.get(path, { preValidation }, handler)")
+	assert.equal(at("GET /open").auth, false)
+	assert.equal(at("GET /admin/stats").auth, true, "addHook(\"onRequest\", server.authenticate) on the plugin")
+	assert.equal(bola(at("GET /notes/:id")), null)
+	assert.ok(bola(at("DELETE /notes/:id")))
+	assert.ok(bola(at("GET /drafts/:id")))
+})

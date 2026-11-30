@@ -126,6 +126,16 @@ test("flask: the caller is whatever the app's own login decorator put on g", asy
 	assert.ok(has("BOLA", "GET /loose/{note_id}"))
 })
 
+test("django: permission_required with nothing in the view's classes to enforce it", async () => {
+	const { findings, byRoute } = await scan("permattr")
+	const unenforced = route => findings.find(f => f.route === route && /permission_required/.test(f.message))
+	assert.equal(unenforced("POST /config/edit")?.severity, "HIGH", "FormMixin and Django's UpdateView never read it")
+	assert.equal(byRoute.get("POST /config/edit").auth, false, "and there is no login either")
+	assert.equal(unenforced("POST /config/checked"), undefined, "the project's mixin reads permission_required in dispatch")
+	assert.equal(byRoute.get("POST /config/checked").role, true)
+	assert.equal(unenforced("POST /config/django"), undefined, "PermissionRequiredMixin")
+})
+
 test("a directory with no Python files maps no Python routes", async () => {
 	assert.equal((await mapPyRoutes(new URL("./fixtures/app", import.meta.url).pathname)).length, 0)
 })
