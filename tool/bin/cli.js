@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs"
+import { mkdtempSync, readFileSync } from "node:fs"
+import os from "node:os"
 import path from "node:path"
 import { mapRoutes } from "../src/mapper.js"
 import { toSarif } from "../src/sarif.js"
@@ -25,6 +26,7 @@ import { loadProjectConfig, applyToRoutes, filterFindings } from "../src/project
 import { learn } from "../src/learn.js"
 import { loadObserved, saveObserved, applyObservedToRoutes, applyObservedToFindings } from "../src/observed.js"
 import { specRoutes } from "../src/spec.js"
+import { harRoutes } from "../src/har.js"
 
 const RULES = [bola, bfla, massAssignment, dataExposure, ssrf, rateLimit, businessFlow, userListing]
 // Go handlers get their own code checks; the path-only checks are shared
@@ -54,7 +56,7 @@ const verifying = process.argv[2] === "verify"
 // routeguard learn <dir>: what the scan worked out about this project, to confirm in .routeguard.json
 const learning = process.argv[2] === "learn"
 const args = process.argv.slice(verifying || learning ? 3 : 2)
-const VALUE_FLAGS = new Set(["--fail-on", "--base-url", "--config", "--canary-host", "--rules", "--openapi"])
+const VALUE_FLAGS = new Set(["--fail-on", "--base-url", "--config", "--canary-host", "--rules", "--openapi", "--har"])
 const option = name => {
 	const i = args.indexOf(name)
 	return i === -1 ? null : args[i + 1]
@@ -64,11 +66,14 @@ const sarif = args.includes("--sarif")
 // --fail-on HIGH: exit 2 only for findings at or above that severity (default LOW: any finding)
 const failOn = (option("--fail-on") ?? "LOW").toUpperCase()
 const target = args.find((a, i) => !a.startsWith("--") && !VALUE_FLAGS.has(args[i - 1]))
+// verify with no code: the routes come from recorded traffic or a spec
+const codeless = verifying && !target && Boolean(option("--har") || option("--openapi"))
 
-if (!target || !SEVERITIES.includes(failOn) || (verifying && (!option("--base-url") || !option("--config")))) {
+if ((!target && !codeless) || !SEVERITIES.includes(failOn) || (verifying && (!option("--base-url") || !option("--config")))) {
 	console.error("Usage: routeguard <project-dir> [--json | --sarif] [--fail-on LOW|MEDIUM|HIGH] [--rules <.routeguard.json>]")
 	console.error("       routeguard learn <project-dir> [--write]")
-	console.error("       verify also takes --save-observed (keep what the app answered for later scans) and --openapi <spec> (add the routes a spec lists)")
+	console.error("       verify also takes --save-observed (keep what the app answered for later scans), --openapi <spec> (add the routes a spec lists)")
+	console.error("       and --har <recording.har> (add the routes and ids in recorded traffic); with either, the project dir may be left out")
 	console.error("       routeguard verify <express-project-dir> --base-url <url> --config <file.json> [--allow-writes] [--probe-rate-limits] [--probe-ssrf [--canary-host <host>]] [--json]")
 	process.exit(1)
 }
@@ -86,21 +91,22 @@ function pyAdvice(route, f) {
 		return { ...out, severity: "LOW", message: `${out.message} It is registered only when ${route.py.conditional} holds.` }
 	return out
 }
+const scanDir = codeless ? mkdtempSync(path.join(os.tmpdir(), "routeguard-")) : path.resolve(target)
 let project
 try {
-	project = loadProjectConfig(path.resolve(target), option("--rules"))
+	project = loadProjectConfig(scanDir, option("--rules"))
 } catch (e) {
 	console.error(`error: ${e.message}`)
 	process.exit(1)
 }
-const jsRoutes = applyToRoutes(mapRoutes(path.resolve(target)), project)
-const goRoutes = applyToRoutes(await mapGoRoutes(path.resolve(target)), project)
-const pyRoutes = applyToRoutes(await mapPyRoutes(path.resolve(target)), project)
+const jsRoutes = applyToRoutes(mapRoutes(scanDir), project)
+const goRoutes = applyToRoutes(await mapGoRoutes(scanDir), project)
+const pyRoutes = applyToRoutes(await mapPyRoutes(scanDir), project)
 // what an earlier verify saw the running app do
-const observed = loadObserved(path.resolve(target))
+const observed = loadObserved(scanDir)
 const routes = applyObservedToRoutes([...jsRoutes, ...goRoutes, ...pyRoutes], observed)
 if (learning) {
-	learn(routes, path.resolve(target), { write: args.includes("--write"), config: project })
+	learn(routes, scanDir, { write: args.includes("--write"), config: project })
 	// nothing below runs: exit once the output is flushed
 	await new Promise(() => finish(0))
 }
@@ -112,7 +118,7 @@ if (goRoutes.length === 0 && pyRoutes.length === 0 && other.length && other[0][1
 const suppressed = (route, finding) => route.ignored === "all" || route.ignored?.has(finding.rule)
 // a router mounted twice reports the same code twice
 const seen = new Set()
-const root = path.resolve(target)
+const root = scanDir
 const findings = filterFindings([
 	...jsRoutes.flatMap(r => RULES.map(rule => rule(r)).filter(f => f && !suppressed(r, f))),
 	...goRoutes.flatMap(r => RULES_GO.map(rule => rule(r)).filter(f => f && !suppressed(r, f)).map(f => goAdvice(r, f))),
@@ -181,7 +187,11 @@ if (verifying) {
 	// a framework the scan cannot read: the spec still names the routes to replay
 	const known = new Set(routes.map(r => `${r.method} ${r.path}`))
 	const fromSpec = option("--openapi") ? specRoutes(path.resolve(option("--openapi"))).filter(r => !known.has(`${r.method} ${r.path}`)) : []
-	const results = await verify({ routes: [...routes, ...fromSpec], findings, baseUrl: option("--base-url"), config,
+	fromSpec.forEach(r => known.add(`${r.method} ${r.path}`))
+	const fromHar = option("--har") ? harRoutes(path.resolve(option("--har")), option("--base-url")).filter(r => !known.has(`${r.method} ${r.path}`)) : []
+	// the recording user's own ids fill the routes, unless the config names them
+	for (const r of fromHar) if (Object.keys(r.recorded).length) config.routes = { [r.path]: r.recorded, ...config.routes }
+	const results = await verify({ routes: [...routes, ...fromSpec, ...fromHar], findings, baseUrl: option("--base-url"), config,
 		allowWrites: args.includes("--allow-writes"),
 		probeOptions: {
 			rateLimits: args.includes("--probe-rate-limits"),
@@ -191,7 +201,7 @@ if (verifying) {
 	})
 	if (json) console.log(JSON.stringify(results, null, 2))
 	else printVerification(results)
-	if (args.includes("--save-observed")) {
+	if (args.includes("--save-observed") && !codeless) {
 		const file = saveObserved(root, results, option("--base-url"))
 		if (!json) console.log(`\nSaved what the app answered to ${path.relative(process.cwd(), file)}; later scans use it.`)
 	}
