@@ -65,3 +65,11 @@ function resolve(req, res) {
 }
 
 module.exports = { app, mountPages, mcpCors }
+
+// the service checks the right; the handler writes after it
+async function prepareMetric(data) {
+	if (!permissionsFor(data).canCreateMetric(data)) throw new Error("forbidden")
+	return data
+}
+app.post("/metric-definitions", auth, async (req, res) => res.json(await Item.create(await prepareMetric(req.body))))
+app.post("/catalogue", auth, async (req, res) => res.json(await Item.create(req.body)))

@@ -5,6 +5,7 @@ import { GO_RULES } from "../src/go/rules.js"
 import { goAppRules } from "../src/go/app.js"
 import { bfla } from "../src/rules/bfla.js"
 import { rateLimit } from "../src/rules/rateLimit.js"
+import { userListing } from "../src/rules/userListing.js"
 import { inventory } from "../src/rules/inventory.js"
 
 const fixture = name => new URL(`./fixtures/go/${name}`, import.meta.url).pathname
@@ -13,7 +14,7 @@ async function scan(name) {
 	const routes = await mapGoRoutes(fixture(name))
 	const byRoute = new Map(routes.map(r => [`${r.method} ${r.path}`, r]))
 	const findings = [
-		...routes.flatMap(r => [...GO_RULES, bfla, rateLimit].map(rule => rule(r)).filter(Boolean)),
+		...routes.flatMap(r => [...GO_RULES, bfla, rateLimit, userListing].map(rule => rule(r)).filter(Boolean)),
 		...inventory(routes, fixture(name)),
 		...goAppRules(routes)
 	]
@@ -155,4 +156,14 @@ test("grpc-gateway: routes from the proto's http options, the auth interceptor a
 test("a profiler registered only after an early return on a setting", async () => {
 	const { byRoute } = await scan("gated")
 	assert.match(byRoute.get("ALL /debug/pprof/profile").conditional ?? "", /MetricsSettings\.Enable/, "if !*p.cfg.MetricsSettings.Enable { return nil } in the caller")
+})
+
+test("checks one call down: a parent-scoped lookup, a check handed the request, an inline middleware, a one-row probe", async () => {
+	const { has, byRoute } = await scan("scoped")
+	assert.ok(!has("BOLA", "GET /api/repos/:owner/:repo/milestones/:id"), "GetMilestoneByRepoID(c.Repo.Repository.ID, id)")
+	assert.ok(has("BOLA", "GET /api/repos/:owner/:repo/loose/:id"))
+	assert.ok(!has("BOLA", "GET /api/attachments/:id"), "checkAttachmentPermission(c, &a)")
+	assert.equal(byRoute.get("GET /api/packages/:owner/:name/archive").role, true, "func(c) { reqPackageAccess(…)(c) } before the handler")
+	assert.ok(!has("DATA_EXPOSURE", "GET /setup"), "ListUsers with Limit: &limitOne")
+	assert.ok(has("DATA_EXPOSURE", "GET /everyone"))
 })

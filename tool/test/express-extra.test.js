@@ -172,3 +172,10 @@ test("words that only look risky: sort order, LFS verify, passkeys, public reads
 	assert.equal(bola(at("GET /public/files/:id")), null, "public by its path")
 	assert.equal(bfla(at("GET /api/config")).severity, "LOW", "settings a client reads")
 })
+
+test("a right checked in the service, and calls that only look like routes", () => {
+	assert.equal(find("BFLA", "POST /metric-definitions"), undefined, "insertMetric checks canCreateMetric before Item.create")
+	assert.ok(find("BFLA", "POST /catalogue"), "nothing checks the right")
+	assert.ok(![...byRoute.keys()].some(k => k.includes("application")), "$registry.get(\"application\", name)")
+	assert.ok(!byRoute.has("POST /two-factor-auth/verify"), "client.post(url, body, { headers })")
+})
