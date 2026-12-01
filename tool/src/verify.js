@@ -285,7 +285,10 @@ export async function verify({ routes, findings, baseUrl, config, allowWrites = 
 			if (!canReread) verdict = { verdict: "INCONCLUSIVE", reason: `another user's ${method} was accepted (${other.status}), but there is no read route to see whether anything changed` }
 			else if (!OK(before.status)) verdict = { verdict: "INCONCLUSIVE", reason: `the owner could not read the record first (${before.status}): check the ids in the config` }
 			else if (method === "DELETE" && !OK(after.status)) verdict = { verdict: "CONFIRMED", reason: "another user deleted the owner's record" }
-			else if (sameObject(before, after)) verdict = { verdict: "PROTECTED", reason: `another user's ${method} was accepted (${other.status}) but the owner's record did not change` }
+			else if (method === "DELETE" && sameObject(before, after)) verdict = { verdict: "PROTECTED", reason: `another user's DELETE was answered ${other.status} but the owner's record is still there` }
+			// an update is different: memos' PATCH …/attachments with an empty list is the real bug (GHSA-8p44),
+			// it just had nothing to remove
+			else if (sameObject(before, after)) verdict = { verdict: "INCONCLUSIVE", reason: `another user's ${method} was accepted (${other.status}) but the owner's record did not change; the request may have had nothing to change, so give the record data it would alter, or a body in the config` }
 			else verdict = { verdict: "CONFIRMED", reason: `another user changed the owner's record (${method} ${other.status})` }
 		}
 		// an id the other user can also list may be theirs to read, so reading it proves nothing

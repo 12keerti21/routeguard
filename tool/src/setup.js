@@ -102,6 +102,8 @@ async function signUp(baseUrl, route, id, timeoutMs) {
 	for (let attempt = 0; attempt < 3; attempt++) {
 		const r = await call(baseUrl, "POST", route.path, {}, body, timeoutMs)
 		if (OK(r.status)) return { ok: true, response: r }
+		// LNbits sends everything to /first_install until an admin finishes installing it
+		if (r.status >= 300 && r.status < 400 && r.headers.location) return { ok: false, why: `it redirects to ${r.headers.location}; finish the app's own install first` }
 		const asked = askedFor(r.text).filter(f => !(f in body))
 		if (!asked.length || r.status >= 500) return { ok: false, response: r }
 		body = { ...body, ...Object.fromEntries(asked.map(f => [f, /pass|pwd/i.test(f) ? id.password : /mail/i.test(f) ? id.email : id.user])) }
@@ -123,7 +125,9 @@ async function signIn(baseUrl, route, id, timeoutMs) {
 		const r = await call(baseUrl, "POST", route.path, {}, body, timeoutMs)
 		if (!OK(r.status)) continue
 		const token = findToken(json(r.text))
-		const cookie = (r.headers["set-cookie"] ?? "").split(/,(?=\s*\w+=)/).map(c => c.split(";")[0].trim()).filter(Boolean).join("; ")
+		// memos (grpc-gateway) sends its session cookie as Grpc-Metadata-Set-Cookie
+		const setCookie = Object.entries(r.headers).filter(([k]) => /(^|-)set-cookie$/i.test(k)).map(([, v]) => v).join(", ")
+		const cookie = setCookie.split(/,(?=\s*\w+=)/).map(c => c.split(";")[0].trim()).filter(Boolean).join("; ")
 		if (token) return { login: { path: route.path, body, token: token.path }, scheme: /^bearer /i.test(token.value) ? "" : undefined, header: { Authorization: `${/^bearer /i.test(token.value) ? "" : "Bearer "}${token.value}` } }
 		if (cookie) return { headers: { Cookie: cookie }, header: { Cookie: cookie } }
 	}
@@ -141,15 +145,17 @@ export async function setup({ routes, baseUrl, root, timeoutMs = 10000, log = ()
 	for (const label of ["owner", "other"]) {
 		const id = identity(label, run)
 		let made = null
+		let why = null
 		for (const route of signups) {
 			const result = await signUp(baseUrl, route, id, timeoutMs)
 			if (result.ok) {
 				made = route
 				break
 			}
+			why ??= result.why
 		}
 		if (!made) {
-			notes.push(`could not create the ${label} account through ${signups.map(r => r.path).join(", ") || "any sign-up route (none found)"}; add it to the config by hand`)
+			notes.push(`could not create the ${label} account through ${signups.map(r => r.path).join(", ") || "any sign-up route (none found)"}${why ? `: ${why}` : ""}; add it to the config by hand`)
 			continue
 		}
 		log(`${label}: signed up through POST ${made.path} as ${id.user}`)
@@ -181,7 +187,10 @@ export async function setup({ routes, baseUrl, root, timeoutMs = 10000, log = ()
 			const body = read.length ? Object.fromEntries(read.map(f => [f, fieldValue(f)])) : DATA_FIELDS
 			const r = await call(baseUrl, "POST", route.path, header, body, timeoutMs)
 			if (!OK(r.status)) continue
-			const created = findId(json(r.text))
+			let created = findId(json(r.text))
+			// memos answers with a resource name, memos/2dJz…, under a route that already says /memos
+			const kind = route.path.split("/").pop()
+			if (created?.startsWith(`${kind}/`)) created = created.slice(kind.length + 1)
 			// the routes under it that take an id: /books/v1 → /books/v1/{book_title}
 			// the routes right under it that take an id: POST /books/v1 → GET /books/v1/{book_title}, …/{book_title}/x
 			for (const child of routes) {
@@ -190,8 +199,9 @@ export async function setup({ routes, baseUrl, root, timeoutMs = 10000, log = ()
 				if (!/^[:{]\w+\}?$/.test(segment)) continue
 				const param = segment.replace(/^[:{]|\}$/g, "")
 				// the answer's id, or the value sent for that very field: VAmPI answers "Book has been added" and
-				// the book is found by the book_title it was given
-				const value = param in body ? String(body[param]) : created
+				// the book is found by the book_title it was given. Only a field the handler reads counts: the
+				// common defaults include name, which is not memos' :name
+				const value = read.includes(param) ? String(body[param]) : created
 				if (value) routeValues[child.path] = { ...routeValues[child.path], [param]: value }
 			}
 			if (!created && !Object.keys(body).some(f => routes.some(c => c.path.startsWith(`${route.path}/`) && c.path.includes(f)))) continue
