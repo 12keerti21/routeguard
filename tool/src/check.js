@@ -25,6 +25,8 @@ export function judgeFindings(findings, results) {
 
 function untestedWhy(f) {
 	if (f.route.includes("(app-wide)")) return "an app-wide setting, not a request to replay"
+	// the probe leaves sign-up routes alone: every attempt would create an account
+	if (f.rule === "RATE_LIMIT" && /register|sign-?up|join|create/i.test(f.route)) return "sign-up routes are not probed, since each attempt would create an account; review by hand"
 	if (f.rule === "RATE_LIMIT") return "add --probe-rate-limits to try it"
 	if (f.rule === "SSRF") return "add --probe-ssrf to try it"
 	if (/^(POST|PUT|PATCH|DELETE) /.test(f.route) && /[:{]/.test(f.route)) return "a write: add --allow-writes on a disposable copy"
