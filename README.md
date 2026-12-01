@@ -1,24 +1,40 @@
 # routeguard
 
-**Find broken authorisation in Express, Go and Python APIs before attackers do.**
+**Find broken authorisation in Express, Koa, Fastify, Go and Python APIs, and prove it on a running copy.**
 
-routeguard reads your Express, Go or Python code without running it. It maps every route to the checks that protect
-it, then flags the [OWASP API Security Top 10](https://owasp.org/API-Security/editions/2023/en/0x11-t10/)
-risks that general code scanners miss. The biggest of these is one user reaching another user's data.
+Authorisation bugs, one user reaching another user's data or an ordinary user reaching an admin
+action, are a missing check, and whether a check is missing often depends on code a scanner cannot
+fully read: a guard in another package, a filter in a repository, a role set in configuration.
+routeguard therefore splits the job:
+
+1. **Scan the code.** It maps every route to the checks in front of it and reports what the code
+   alone settles: missing rate limits on logins, JWT keys in the code or unchecked, keys in URLs, the
+   server fetching a client's URL, open CORS. Access-control gaps are listed as **suspects**, not
+   reported as bugs.
+2. **Plan the tests.** `routeguard plan` turns the route map and the suspects into the requests to
+   replay, and writes a starting config.
+3. **Prove them.** `routeguard check` replays those requests against a running test copy as two
+   ordinary users and anonymously, and reports only what the app confirms.
 
 ```
 $ routeguard ./my-api
-
-METHOD  PATH                 MIDDLEWARE   AUTH  ROLE  WHERE
-GET     /api/orders/:id      auth         ✅     ❌     routes/orders.js:12
-DELETE  /api/users/:id       auth, admin  ✅     ✅     routes/users.js:40
+FINDINGS (2): what the code alone settles
+[MEDIUM] RATE_LIMIT  POST /api/login  (routes/auth.js:12)
 ...
+TO TEST ON A RUNNING COPY (9 suspects: 8 BOLA, 1 BFLA)
 
-[HIGH] BOLA  GET /api/orders/:id  (services/order.service.js:18)
-  API1:2023 Broken Object Level Authorization
-  findById via getOrder uses an id from the URL, and nothing on the way checks it against the caller.
-  Fix: scope the query to the caller: findOne({ _id: id, owner: req.user._id }).
+$ routeguard plan ./my-api --write        # the requests, and a verify.json to fill in
+$ routeguard check ./my-api --base-url http://localhost:3000 --config verify.json --allow-writes
+CONFIRMED BUGS (1)
+[CONFIRMED] GET /api/orders/:id
+  owner 200 · other user 200 · anonymous 401
+  another user got the owner's data
 ```
+
+Why the split: on 73 open-source apps the scan was tuned on, 70% of its findings were real; on five
+apps it had never seen, access-control suspects were mostly false, while the code facts held. The
+running app does not have that problem. See [benchmark.md](https://github.com/12keerti21/routeguard/blob/main/benchmark.md).
+`--all` still lists every suspect as a finding.
 
 ## Why
 

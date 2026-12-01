@@ -422,3 +422,23 @@ Getting there took three fixes, each now tested: Django `include(("app.urls", "n
 the same page, while a redirect to the login page is a refusal.
 
 Three apps are now confirmed live: Gitea (section 8), memos (section 10) and wger.
+
+## 12. Five apps the scan was never tuned on
+
+The 70% above was measured on the same apps the fixes were made against. To see what holds on new
+code, five apps were scanned cold and every HIGH and MEDIUM finding was reviewed against the source:
+Outline (Koa), remark42 (Go, routegroup), WriteFreely (Go, gorilla), LNbits (FastAPI) and Baby Buddy
+(Django).
+
+| | True | False |
+|---|---|---|
+| Cold scan | 2 | 42 |
+| After fixing the two framework gaps it exposed (FastAPI `check_super_user`, Go routegroup) | 2 | 23 (+2 not yet reviewed) |
+
+Both true findings are missing rate limits in WriteFreely (sign-up, password change). The access-control
+suspects were almost all false, for reasons a scan cannot fully see: checks in libraries and repository
+filters, limits applied to whole route groups, and records public by design. Of the "code facts", 2
+were true and 3 false.
+
+This is why routeguard now reports code facts as findings, lists access control as suspects, and
+leaves the verdict on those to `routeguard check` against a running copy (sections 10 and 11).
