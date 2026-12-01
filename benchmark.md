@@ -399,6 +399,11 @@ users: Alice owns a private memo with a reaction and an attachment; Bob tries to
 | `PATCH /api/v1/memos/:name/relations` | CONFIRMED (200) | PROTECTED (403) | fixed in the same release |
 | `DELETE /api/v1/reactions/:name` (Bob deletes Alice's reaction) | CONFIRMED (200) | PROTECTED (403) | GHSA-8jcj-g9f4-qx42 |
 
+Since then `check` judges a write by its effect (section 14): it confirms one only when the owner's
+record, read before and after, changed or disappeared. The attachment and relation writes have a read
+route and stay confirmed by that test; `DELETE /api/v1/reactions/:name` has none, so a rerun would
+report it as inconclusive rather than confirmed.
+
 On 0.25.3, Bob was still refused the private memo itself but could list its reactions and
 attachments (filename, size) and post a comment on it; `verify` reported those as CONFIRMED. No
 advisory covers them. The current release (26.11.3) refuses all of them, so they were closed later.
@@ -463,3 +468,20 @@ config's own body (`"$form": true` for form-encoded ones), a web page gets a for
 tried as the signed-in owner, and 400s and redirect-only answers are inconclusive, not confirmed. A
 blog alias or collection in the path is a public name, so an open read there is reported as PUBLIC
 for a person to confirm.
+
+## 14. `check` on Homebox, and two false confirmations it no longer makes
+
+Homebox (Go) has not been tuned on: the static map misses its login entirely (auth sits in its own
+handler chain), which is the case `check` is for. With two accounts in Docker, the first run reported
+seven CONFIRMED results, and both kinds were wrong:
+
+- `/debug/pprof` and `/debug/vars` "answered anyone": Homebox's web app serves its index page with 200
+  for every unknown path. `check` now requests a random path first, and an answer identical to that
+  page counts as 404.
+- `DELETE /api/v1/tags/{id}` "accepted another user's write": Homebox deletes only within the caller's
+  group and answers 204 either way; Alice's tag was still there. `check` now reads the record as the
+  owner before and after a write, and confirms only when it changed or is gone; with no read route
+  it says inconclusive.
+
+After both fixes: nothing confirmed, the tag delete reported as accepted but harmless, the profiler
+routes refuted. Both fixes are covered by tests.
