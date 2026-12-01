@@ -73,3 +73,33 @@ async function prepareMetric(data) {
 }
 app.post("/metric-definitions", auth, async (req, res) => res.json(await Item.create(await prepareMetric(req.body))))
 app.post("/catalogue", auth, async (req, res) => res.json(await Item.create(req.body)))
+
+// "stack" that is not a stack trace, and a stack trace sent to a parent process
+app.post("/albums/:id/stack", auth, async (req, res) => res.send({ changed: [Resource.stack({ id: req.params.id })] }))
+process.on("message", err => process.send({ message: err.stack }))
+app.get("/broken", (req, res) => {
+	try {
+		throw new Error("x")
+	} catch (err) {
+		res.status(500).send(err.stack)
+	}
+})
+app.post("/users/email/verify", (req, res) => res.json({}))
+app.post("/demo-datasource/reset", auth, (req, res) => res.json({}))
+app.post("/auth/reset/:token", (req, res) => res.json({}))
+app.get("/giphy", async (req, res) => {
+	const search = req.query.search
+	const url = `https://api.giphy.com/v1/gifs/search?q=${encodeURIComponent(search)}&limit=20`
+	res.json(await fetch(url))
+})
+app.get("/proxy", async (req, res) => res.json(await fetch(`https://api.example.test/${req.query.path}`)))
+
+// shapes that only look risky
+app.get("/profiles/:username", auth, async (req, res) => res.json(await Item.findOne({ username: req.params.username })))
+app.get("/node-types/:name", auth, async (req, res) => res.json(await nodeTypes.getNodeType(req.params.name)))
+app.get("/editorconfig/:filename", auth, async (req, res) => res.json(await Item.findById(req.params.filename)))
+app.get("/rest/admin/application-version", (req, res) => res.json({ version: "1" }))
+const pendingAuths = new Map()
+app.post("/poll-auth", auth, (req, res) => res.json(pendingAuths.delete(req.body.state)))
+app.post("/api/public/abuse-reports", auth, async (req, res) => res.json(await Item.create(req.body)))
+app.post("/qa-overrides", auth, validate(qaOverrideBodyValidator), async (req, res) => res.json(await Item.create({ ...req.body })))

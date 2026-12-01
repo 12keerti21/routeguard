@@ -9,6 +9,9 @@ import { misconfig } from "../src/rules/misconfig.js"
 import { userListing } from "../src/rules/userListing.js"
 import { rateLimit } from "../src/rules/rateLimit.js"
 import { businessFlow } from "../src/rules/businessFlow.js"
+import { ssrf } from "../src/rules/ssrf.js"
+import { massAssignment } from "../src/rules/massAssignment.js"
+import { consumption } from "../src/rules/consumption.js"
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures/express-extra")
 const routes = mapRoutes(root)
@@ -176,6 +179,32 @@ test("words that only look risky: sort order, LFS verify, passkeys, public reads
 test("a right checked in the service, and calls that only look like routes", () => {
 	assert.equal(find("BFLA", "POST /metric-definitions"), undefined, "insertMetric checks canCreateMetric before Item.create")
 	assert.ok(find("BFLA", "POST /catalogue"), "nothing checks the right")
-	assert.ok(![...byRoute.keys()].some(k => k.includes("application")), "$registry.get(\"application\", name)")
+	assert.ok(!byRoute.has("GET /application"), "$registry.get(\"application\", name)")
 	assert.ok(!byRoute.has("POST /two-factor-auth/verify"), "client.post(url, body, { headers })")
+})
+
+test("a decorator that sets metadata for a guard, and a route open only during setup", () => {
+	assert.equal(get("DELETE /api/admin/backups").role, true, "@MaintenanceRoute() feeds MaintenanceAuthGuard")
+	assert.equal(found("BFLA", "POST /api/admin/backups/start-restore")?.severity, "LOW", "setup: true closes once an admin exists")
+})
+
+test("error leaks, verification links, demo resets and encoded query values", () => {
+	const leaks = misconfig(root).filter(f => f.rule === "ERROR_LEAK" && f.severity === "MEDIUM")
+	assert.equal(leaks.length, 1, "res.status(500).send(err.stack) only; not Resource.stack(), not process.send")
+	assert.equal(rateLimit(byRoute.get("POST /users/email/verify")), null, "a link token, not a code")
+	assert.equal(rateLimit(byRoute.get("POST /demo-datasource/reset")), null, "resets demo data, not a password")
+	assert.ok(rateLimit(byRoute.get("POST /auth/reset/:token")), "a password reset")
+	assert.equal(ssrf(byRoute.get("GET /giphy")), null, "encodeURIComponent into a fixed host's query")
+	assert.ok(ssrf(byRoute.get("GET /proxy")), "the client picks the path")
+})
+
+test("public profiles, catalogues, file names, version pages, in-memory maps, public forms and validated bodies", () => {
+	assert.equal(bola(byRoute.get("GET /profiles/:username")), null, "a public profile page")
+	assert.equal(bola(byRoute.get("GET /node-types/:name")), null, "a catalogue the app ships")
+	assert.equal(bola(byRoute.get("GET /editorconfig/:filename")), null, "a file name, not a record id")
+	assert.equal(bfla(byRoute.get("GET /rest/admin/application-version")).severity, "LOW", "what the client shows")
+	assert.equal(bfla(byRoute.get("POST /poll-auth")), null, "pendingAuths is a Map")
+	assert.equal(bfla(byRoute.get("POST /api/public/abuse-reports")), null, "a public form")
+	assert.equal(massAssignment(byRoute.get("POST /qa-overrides")), null, "validate(schema) before the handler")
+	assert.ok(!consumption(root).some(f => f.where.startsWith("scripts/")), "scripts/ do not serve users")
 })

@@ -167,3 +167,16 @@ test("checks one call down: a parent-scoped lookup, a check handed the request, 
 	assert.ok(!has("DATA_EXPOSURE", "GET /setup"), "ListUsers with Limit: &limitOne")
 	assert.ok(has("DATA_EXPOSURE", "GET /everyone"))
 })
+
+test("a caller handed in as a parameter, a secret cleared in a helper, and an enrolment secret", async () => {
+	const { has } = await scan("injected")
+	assert.ok(!has("BFLA", "POST /api/tokens"), "Create(&Token{UserID: viewer.ID})")
+	assert.ok(has("BFLA", "POST /api/catalogue"))
+	assert.ok(!has("DATA_EXPOSURE", "POST /api/shares/{share}/auth"), "clearShare sets Password to \"\"")
+	assert.ok(!has("DATA_EXPOSURE", "POST /api/totp/enroll"), "the caller's own new secret")
+})
+
+test("a check handed only the request reads the URL id itself", async () => {
+	const { has } = await scan("runs")
+	assert.ok(!has("BOLA", "GET /_apis/runs/:run_id/artifacts/:artifact_id"), "validateRunID(ctx) reads run_id")
+})
