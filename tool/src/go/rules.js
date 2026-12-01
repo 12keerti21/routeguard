@@ -7,7 +7,7 @@ import { traceGo, DB_WRITE, CARRIER_TYPE, DB_CALL, RECORD_SERVICE, PARAM_READ, I
 const RECORD_PARAM = /(id|ids|uuid|guid|pk|key|slug|code|token|hash|ref|no|num|number|name|user|email|handle|sid)$/i
 const SECRET_PARAM = /token|code|hash|secret|otp|nonce|signature|key|session/i
 // /sd/:share_id, /invite/:invite_code: a share link is handed out to be opened by whoever holds it
-const SHARE_PARAM = /^(share|invite|public|link)_?(id|uuid|code|key|token)?$/i
+const SHARE_PARAM = /^(share|shared\w*|invite|public\w*|link)_?(id|uuid|code|key|token)?$/i
 const SENSITIVE_FIELD = /^(is_?admin|admin|role|roles|permissions?|is_?verified|verified|credit|credits|balance|owner|owner_?id|user_?id|tenant_?id|org_?id|is_?staff|is_?superuser)$/i
 const SECRET_FIELD = /^(password|passwd|password_?hash|hashed_?password|pass_?hash|salt|secret|client_?secret|api_?key|private_?key|refresh_?token|reset_?token|otp|otp_?secret|totp_?secret|mfa_?secret|two_?factor_?secret|ssn)$/i
 const BIND = /^(ShouldBind\w*|Bind\w*|BodyParser|Decode|Unmarshal|DecodeJSON|ReadJSON|ParseBody)$/
@@ -58,6 +58,8 @@ export function bolaGo(route) {
 	if (!route.auth && (route.method === "GET" || route.method === "HEAD")) return null
 	const params = route.path.match(/[:{](\w+)/g)?.map(p => p.slice(1)) ?? []
 	if (params.length && params.every(p => SECRET_PARAM.test(p) || SHARE_PARAM.test(p))) return null
+	// reads under /public/, /anchor/, avatars and badges are for anyone; writes there still need a check
+	if (["GET", "HEAD"].includes(route.method) && /\/(public|shared?|anchor|avatars?|badges?|static|assets|js|stylesheets|css)(\/|$)/i.test(route.path)) return null
 	// /hooks/{id}: an incoming webhook is reached by its unguessable id, which is the credential
 	if (/\/(hooks?|webhooks?|callbacks?)\//i.test(route.path) && !route.auth) return null
 	// a signed URL or a capability check in front: the link itself is the credential

@@ -285,17 +285,27 @@ export async function mapGoRoutes(root) {
 
 	// the setting every call of a function sits behind, if there is one
 	const callerGuards = new Map()
-	function guardOfCallers(name) {
-		if (!name) return null
+	// every call in the module by the name it calls, read once
+	let callIndex = null
+	function callsTo(name) {
+		if (!callIndex) {
+			callIndex = new Map()
+			for (const { tree } of fileInfo.values())
+				walk(tree.rootNode, n => {
+					if (n.type !== "call_expression") return
+					const c = calleeName(n)
+					if (!callIndex.has(c)) callIndex.set(c, [])
+					callIndex.get(c).push(n)
+				})
+		}
+		return callIndex.get(name) ?? []
+	}
+	// and so on up, three calls deep: initMetricsRouter() ← startMetricsServer() ← if *cfg.MetricsSettings.Enable
+	function guardOfCallers(name, depth = 0) {
+		if (!name || depth > 3) return null
 		if (callerGuards.has(name)) return callerGuards.get(name)
 		callerGuards.set(name, null)
-		const guards = []
-		for (const { tree } of fileInfo.values()) {
-			if (!tree.rootNode.text.includes(name + "(")) continue
-			walk(tree.rootNode, n => {
-				if (n.type === "call_expression" && calleeName(n) === name) guards.push(settingGuard(n))
-			})
-		}
+		const guards = callsTo(name).map(n => settingGuard(n, caller => guardOfCallers(caller, depth + 1)))
 		const result = guards.length && guards.every(Boolean) ? guards[0] : null
 		callerGuards.set(name, result)
 		return result
@@ -801,6 +811,12 @@ function settingGuard(call, callers) {
 		if (n.type === "if_statement") {
 			const condition = field(n, "condition")?.text ?? ""
 			if (SETTING.test(condition)) return condition.slice(0, 60)
+		}
+		// if !*cfg.MetricsSettings.Enable { return nil } earlier in the same block
+		for (let prev = n.previousNamedSibling; prev; prev = prev.previousNamedSibling) {
+			if (prev.type !== "if_statement") continue
+			const condition = field(prev, "condition")?.text ?? ""
+			if (/^!/.test(condition) && SETTING.test(condition) && /\breturn\b/.test(field(prev, "consequence")?.text ?? "")) return condition.slice(1, 61)
 		}
 		// if setting.EnablePprof { go servePprof() }: the whole function is behind the setting
 		if (/^(function_declaration|method_declaration)$/.test(n.type)) return callers?.(field(n, "name")?.text) ?? null

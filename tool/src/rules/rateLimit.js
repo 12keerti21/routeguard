@@ -27,7 +27,7 @@ const words = segment =>
 const CODE_CHECK = { test: segment => words(segment).some(w => ["otp", "2fa", "mfa", "totp", "verify", "code"].includes(w)) && !words(segment).some(w => /^(cancel|disable|delete|remove|reset|enable|setup|generate)$/.test(w)) }
 const LIMITER = /limit|throttle|slow.?down|brute|pace|lockout/i
 // throttling done in code: signInPace.check(...), recordFailedAttempt(user)
-const LIMITER_CALL = /rate.?limit|throttle|pace|lockout|attempts?|brute|penalt|cooldown/i
+const LIMITER_CALL = /rate.?limit|throttle|pace|lockout|attempts?|brute|penalt|cooldown|^consume$/i
 const DEPTH = 2
 
 function throttlesInCode(route, fn, file, depth = 0, seen = new Set()) {
@@ -50,6 +50,13 @@ export function rateLimit(route) {
 	if (route.method !== "POST") return null
 	const segment = route.path.split("/").filter(s => s && !/^[:{]/.test(s)).at(-1) ?? ""
 	if (!guessable(segment)) return null
+	// /lfs/objects/basic/verify checks an object; a lone "verify" needs a sign-in, code or account around it
+	if (words(segment).every(w => w === "verify") && !/auth|log_?in|sign_?in|otp|mfa|2fa|totp|code|account|user|password|pin/i.test(route.path.split("/").slice(0, -1).join("/"))) return null
+	// passkeys sign a challenge; one-time setup closes once an admin exists; e2e helpers are not in production
+	if (/passkey|webauthn|launchpad|admin[-_]?sign[-_]?up|register[-_]?admin|bootstrap|\/e2e\/|\/test\//i.test(route.path)) return null
+	// a limiter inside the handler: rate_limit("pwreset", …), limitAuthAttempts(…), rateLimits.consume(ip)
+	const own = route.py?.fn?.node?.text ?? route.go?.fn?.node?.text ?? ""
+	if (/rate_?limit|ratelimit|throttl|limitAuth\w*|verify_is_allowed|\.consume\(|limiter\.|Limiter\(|lockout|log_?attempt/i.test(own)) return null
 	// /oauth/register is client registration (RFC 7591), not an account
 	if (segment === "register" && /\/oauth2?\/register$/i.test(route.path)) return null
 	// /auth/oidc/{provider}/login hands the browser to the identity provider; no password comes here

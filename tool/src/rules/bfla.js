@@ -20,10 +20,17 @@ function sensitiveSeverity(route, sensitive) {
 	if (/html|page|index|spa|static|view|render/i.test(route.handler)) return "LOW"
 	if (route.middleware.some(m => /api.?(key|auth)|basic/i.test(m))) return "LOW"
 	if (route.fn && dbCalls(route.fn, DB_CALL).length === 0 && dbCalls(route.fn, PAGE_ONLY).length > 0) return "LOW"
-	// Prometheus metrics: operational data to read, not an action to take
-	if (route.method === "GET" && /(^|\/)metrics(\/|$)/i.test(route.path)) return "MEDIUM"
-	// GET /public/config, /server/config: settings a client reads before signing in
-	if ((route.auth || route.method === "GET") && WEAK.test(sensitive[2])) return "MEDIUM"
+	// /system/e2e/…, /mcp-registry/test/seed: test helpers, refused outside a test run
+	if (/\/(e2e|test)(\/|$)/i.test(route.path)) return "LOW"
+	// /agents/system/:agentId: "system" describes the agents, behind a login, not the operator area
+	if (route.auth && /^system$/i.test(sensitive[2]) && route.path.split("/").filter(s => s && !/^(api|rest|v\d+)$/i.test(s))[0]?.toLowerCase() !== "system") return "LOW"
+	// /admin/static/*: the admin page's scripts and styles
+	if (/\/(static|assets|dist|public)(\/|$)/i.test(route.path)) return "LOW"
+	// Prometheus metrics open to anyone: operational data to read, not an action to take
+	if (route.method === "GET" && /(^|\/)metrics(\/|$)/i.test(route.path)) return route.auth ? "LOW" : "MEDIUM"
+	// GET /api/config, /system/timezones: settings and lists the client reads; a read names no operator action
+	if (route.method === "GET" && (WEAK.test(sensitive[2]) || (route.auth && /^system$/i.test(sensitive[2])))) return "LOW"
+	if (route.auth && WEAK.test(sensitive[2])) return "MEDIUM"
 	return "HIGH"
 }
 

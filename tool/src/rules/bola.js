@@ -7,7 +7,7 @@ import { RECORD_ACCESS, checksBodyCredential, dbCalls, decoratedParams, handlerP
 const RECORD_PARAM = /(id|ids|uuid|guid|pk|key|slug|code|token|hash|ref|no|num|number|name|user|email|handle|sid)$/i
 const SECRET_PARAM = /token|code|hash|secret|otp|nonce|signature|key|session/i
 // /sd/:share_id, /invite/:invite_code: a share link is handed out to be opened by whoever holds it
-const SHARE_PARAM = /^(share|invite|public|link)_?(id|uuid|code|key|token)?$/i
+const SHARE_PARAM = /^(share|shared\w*|invite|public\w*|link)_?(id|uuid|code|key|token)?$/i
 
 // names that carry a value from req.params: const id = req.params.id, const { id } = req.params
 function paramDerivedNames(fn, req) {
@@ -45,6 +45,8 @@ export function bola(route) {
 	// /reset/:token, /verify/:code: an unguessable secret in the URL is the authorisation
 	const params = route.path.match(/[:{](\w+)/g)?.map(p => p.slice(1)) ?? []
 	if (params.length && params.every(p => SECRET_PARAM.test(p) || SHARE_PARAM.test(p))) return null
+	// reads under /public/, /anchor/, avatars and badges are for anyone; writes there still need a check
+	if (["GET", "HEAD"].includes(route.method) && /\/(public|shared?|anchor|avatars?|badges?|static|assets|js|stylesheets|css)(\/|$)/i.test(route.path)) return null
 	if (!params.some(p => RECORD_PARAM.test(p))) return null
 
 	const { req } = handlerParams(route.fn)
@@ -56,6 +58,11 @@ export function bola(route) {
 	const trace = traceRoute(route)
 	if (trace.scoped === true || (trace.scoped === null && trace.trusted)) return null
 	if (trace.scoped === null && calls.length === 0) return null
+	// a middleware on the route or the controller limits the id first: @Middleware() hasWorkflowAccess(req)
+	for (const guard of route.guards ?? []) {
+		const before = traceRoute(route, guard)
+		if (before.scoped === true || (before.scoped === null && before.trusted)) return null
+	}
 	const at = trace.at
 	const via = at?.chain.length ? ` via ${at.chain.join(" → ")}` : ""
 

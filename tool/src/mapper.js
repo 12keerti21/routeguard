@@ -258,9 +258,17 @@ function inlineLogin(fn) {
 
 // Fastify: hooks that run before the handler, in a route's options or on the whole plugin
 const FASTIFY_HOOKS = ["onRequest", "preParsing", "preValidation", "preHandler", "beforeHandler"]
+// config: { permissions: ["manage:system"] }: a right the app's own hook checks before every route
+const configRights = obj => {
+	const config = obj.properties.find(p => p.key?.name === "config")?.value
+	const rights = config?.type === "ObjectExpression" ? config.properties.find(p => /^(permissions?|roles?|scopes?|rights?)$/.test(p.key?.name ?? ""))?.value : null
+	if (!rights || (rights.type === "ArrayExpression" && rights.elements.length === 0)) return []
+	const list = rights.type === "ArrayExpression" ? rights.elements.map(e => e?.value ?? "…").join(", ") : "…"
+	return [{ type: "Identifier", name: `routePermissions(${list})` }]
+}
 const fastifyHooks = obj =>
 	obj?.type === "ObjectExpression"
-		? obj.properties.filter(p => FASTIFY_HOOKS.includes(p.key?.name)).flatMap(p => (p.value.type === "ArrayExpression" ? p.value.elements : [p.value]))
+		? [...obj.properties.filter(p => FASTIFY_HOOKS.includes(p.key?.name)).flatMap(p => (p.value.type === "ArrayExpression" ? p.value.elements : [p.value])), ...configRights(obj)]
 		: []
 const prop = (obj, name) => obj.properties.find(p => (p.key?.name ?? p.key?.value) === name)?.value
 // options.prefix + "articles": the plugin's prefix is the mount's business, the rest is the path
@@ -591,6 +599,8 @@ function decoratedRoutes(cls) {
 	const base = stringValue(arg) ?? stringValue(arg?.properties?.find(p => p.key?.name === "path")?.value) ?? ""
 	const classMiddleware = decoratorMiddleware(cls.decorators)
 	const classPublic = cls.decorators.some(d => PUBLIC_DECORATOR.test(decoratorName(d)) || decoratorOption(d, "public"))
+	// n8n: @Middleware() async hasWorkflowAccess(req, res, next) runs before every route of the controller
+	const classChecks = cls.body.body.filter(m => m.type === "ClassMethod" && m.decorators?.some(d => decoratorName(d) === "Middleware"))
 	const routes = []
 	for (const member of cls.body.body) {
 		if (member.type !== "ClassMethod" || !member.decorators) continue
@@ -603,7 +613,7 @@ function decoratedRoutes(cls) {
 			const open = classPublic || member.decorators.some(x => PUBLIC_DECORATOR.test(decoratorName(x)) || decoratorOption(x, "public"))
 			for (const routePath of paths.filter(p => p !== null))
 				routes.push({
-					guards: [],
+					guards: classChecks,
 					owner: `@${cls.id?.name ?? "controller"}`,
 					method: method.toUpperCase(),
 					path: joinPath(joinPath(CONTROLLER[kind], base), routePath),

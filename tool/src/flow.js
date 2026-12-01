@@ -220,11 +220,12 @@ export function traceScope(ctx) {
 }
 
 // start at a route's handler, where req.params are the ids and req.user is the caller
-export function traceRoute(route) {
-	const { req, res } = handlerParams(route.fn)
-	const { ids, callers } = decoratedParams(route.fn)
+// fn: the handler, or a middleware that runs before it on the same request
+export function traceRoute(route, fn = route.fn) {
+	const { req, res } = handlerParams(fn)
+	const { ids, callers } = decoratedParams(fn)
 	return traceScope({
-		fn: route.fn,
+		fn,
 		ids,
 		callers,
 		file: route.fnPath,

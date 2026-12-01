@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import path from "node:path"
 import { listSpecFiles } from "../spec.js"
 
@@ -32,11 +33,16 @@ export function inventory(routes, root) {
 		if (distinct.length < 2) continue
 		const strongest = distinct.reduce((a, b) => (strength(b) > strength(a) ? b : a))
 		for (const weaker of distinct.filter(r => strength(r) < strength(strongest))) {
+			// docs and websockets are open in every copy; a websocket signs in with its first message
+			if (/(^|\/)(swagger|docs?|openapi(\.json)?|ws|websocket|socket\.io)(\/|$)/i.test(weaker.path)) continue
+			// a handler that checks the session or the role itself: validateSession(r), ProjectMember…filter(role=…)
+			const own = (weaker.fn?.body && weaker.fnPath ? readFileSync(weaker.fnPath, "utf8").slice(weaker.fn.start, weaker.fn.end) : weaker.py?.fn?.node?.text ?? weaker.go?.fn?.node?.text) ?? ""
+			const checksItself = /session|authenticat|permission|has_perm|is_admin|member|role|validate\w*token/i.test(own)
 			findings.push({
 				rule: "SHADOW_ROUTE",
 				owasp: "API9:2023 Improper Inventory Management",
 				// a signed-in copy may scope records itself (a session API next to an API-key one)
-				severity: weaker.auth ? "MEDIUM" : "HIGH",
+				severity: checksItself ? "LOW" : weaker.auth ? "MEDIUM" : "HIGH",
 				route: `${weaker.method} ${weaker.path}`,
 				where: `${weaker.file}:${weaker.line}`,
 				message: `Another copy of this endpoint (${strongest.file}:${strongest.line}) requires ${STRENGTH[strength(strongest)]}; this one requires ${STRENGTH[strength(weaker)]}, so callers can go around the check.`,
@@ -52,7 +58,8 @@ export function inventory(routes, root) {
 		findings.push({
 			rule: "NON_PROD_ROUTE",
 			owasp: "API9:2023 Improper Inventory Management",
-			severity: r.auth ? "LOW" : "MEDIUM",
+			// POST /event-webhooks/test, POST /:id/test: "send a test" is a product feature
+			severity: r.auth || (r.method !== "GET" && /\/test$/i.test(r.path)) ? "LOW" : "MEDIUM",
 			route: `${r.method} ${r.path}`,
 			where: `${r.file}:${r.line}`,
 			message: `"/${segment}" looks like a development or retired endpoint that is still mounted.`,

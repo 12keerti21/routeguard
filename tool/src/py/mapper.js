@@ -691,6 +691,8 @@ export async function mapPyRoutes(root) {
 		// ROOT_URLCONF and DRF's default permission classes from settings
 		let rootConf = null
 		let defaultPermissions = []
+		// REST_FRAMEWORK["DEFAULT_THROTTLE_CLASSES"]: every DRF view is limited unless it says otherwise
+		let defaultThrottled = false
 		for (const fi of info.values()) {
 			const a = fi.assigns.get("ROOT_URLCONF")
 			if (a && !rootConf) rootConf = pyString(a, consts)
@@ -698,6 +700,7 @@ export async function mapPyRoutes(root) {
 			if (rf?.type === "dictionary")
 				for (const pair of rf.namedChildren.filter(c => c.type === "pair"))
 					if (pyString(field(pair, "key")) === "DEFAULT_PERMISSION_CLASSES") defaultPermissions = items(field(pair, "value")).map(v => (pyString(v) ?? v.text).split(".").at(-1))
+					else if (pyString(field(pair, "key")) === "DEFAULT_THROTTLE_CLASSES") defaultThrottled = items(field(pair, "value")).length > 0
 		}
 		const done = new Set()
 		const routers = new Map()
@@ -821,8 +824,9 @@ export async function mapPyRoutes(root) {
 		const actionsOf = cls => {
 			const bases = allBases(cls)
 			const set = new Set(bases.flatMap(b => GENERIC[b] ?? []))
-			for (const a of Object.keys(ACTION)) if (classMethod(cls, a)) set.add(a)
+			// UpdateModelMixin brings partial_update; a view that only writes its own update() gets no PATCH
 			if (set.has("update")) set.add("partial_update")
+			for (const a of Object.keys(ACTION)) if (classMethod(cls, a)) set.add(a)
 			return set
 		}
 		// permission_classes, authentication mixins and method_decorator(login_required) on a class
@@ -849,6 +853,9 @@ export async function mapPyRoutes(root) {
 			if (!isDrf && classAttr(cls, "permission_required") && !allBases(cls).some(b => /PermissionRequired/.test(b)))
 				mixins.push(readsAttr("permission_required") ? "permission_required" : "unenforced_permission_attr")
 			if (classAttr(cls, "login_required")?.type === "true" && readsAttr("login_required")) mixins.push("login_required")
+			// throttle_classes = [AuthenticationThrottle], def get_throttles(self), or the DRF default
+			const throttles = classAttr(cls, "throttle_classes")
+			if ((throttles && items(throttles).length) || classMethod(cls, "get_throttles") || (isDrf && defaultThrottled && !throttles)) mixins.push("drfThrottle")
 			// form_class = AuthenticationForm whose clean() calls rate_limit("customer_login", …)
 			const form = classAttr(cls, "form_class")
 			const formCls = form && lookup(form.text, cls.file)
