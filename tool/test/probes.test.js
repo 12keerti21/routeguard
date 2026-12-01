@@ -128,12 +128,15 @@ test("the rate-limit probe reaches the password check or says it could not", asy
 				return send(401)
 			}
 			if (req.url === "/api/strict/login") return send(400)
+			// reads JSON only, like VAmPI: a form gets 415
+			if (req.url === "/users/v1/login") return form ? send(415) : send(401)
+			if (req.url === "/v1/json-only") return send(415)
 			send(404)
 		})
 	})
 	servers.push(server)
 	await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
-	const paths = ["/api/auth/login", "/auth/login", "/api/me/password", "/api/strict/login"]
+	const paths = ["/api/auth/login", "/auth/login", "/api/me/password", "/api/strict/login", "/users/v1/login", "/v1/json-only"]
 	const results = await verify({
 		routes: paths.map(p => route("POST", p, false)),
 		findings: paths.map(p => ({ rule: "RATE_LIMIT", route: `POST ${p}` })),
@@ -146,4 +149,6 @@ test("the rate-limit probe reaches the password check or says it could not", asy
 	assert.equal(by["POST /auth/login"], "INCONCLUSIVE", "a redirect back to the page hides any limit")
 	assert.equal(by["POST /api/me/password"], "CONFIRMED", "sent as the owner, as a form, with a wrong current password")
 	assert.equal(by["POST /api/strict/login"], "INCONCLUSIVE", "every attempt refused as malformed")
+	assert.equal(by["POST /users/v1/login"], "CONFIRMED", "a 415 to the form switches to JSON, which reaches the check")
+	assert.equal(by["POST /v1/json-only"], "INCONCLUSIVE", "415 either way: never confirmed")
 })
