@@ -219,8 +219,12 @@ app. These only read, and always run:
 
 Two probes send requests that can have effects, so they run only when asked:
 
-- `--probe-rate-limits` (API4): sends 20 wrong logins for a made-up account to each login, OTP and
-  reset route the scan flagged. Protected when the app answers 429, 423 or `Retry-After`.
+- `--probe-rate-limits` (API4): sends 20 wrong attempts to each login, OTP, reset and password-change
+  route the scan flagged. Protected when the app answers 429, 423 or `Retry-After`. The attempts use
+  common field names (`email`, `username`, `alias`, `password`, `pass`, `otp`), or the route's body from
+  the config's `bodies` with its password fields made wrong; add `"$form": true` to a body the app reads
+  as a form. A password change is tried as the signed-in owner. Answers of 400, or only redirects, are
+  inconclusive rather than confirmed.
 - `--probe-ssrf` (API7): starts a listener on this machine and sends its URL, as the owner, in the
   field the scan found the server fetching (as JSON, then as a form). Confirmed when the app calls it.
   When the app runs in Docker, add `--canary-host host.docker.internal` (or `canaryHost` in the config).

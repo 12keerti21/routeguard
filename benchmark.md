@@ -442,3 +442,24 @@ were true and 3 false.
 
 This is why routeguard now reports code facts as findings, lists access control as suspects, and
 leaves the verdict on those to `routeguard check` against a running copy (sections 10 and 11).
+
+## 13. `check` on two of the unseen apps
+
+The same two apps, run in Docker with two ordinary accounts each, and compared with the review in
+section 12:
+
+| App | Static suspect or fact | Review | `check` said |
+|---|---|---|---|
+| LNbits | BOLA `PUT /api/v1/assets/{asset_id}` | false | PROTECTED: the other user got 404 |
+| LNbits | the other 87 planned requests | (no findings) | nothing confirmed |
+| WriteFreely | RATE_LIMIT `POST /api/auth/login` | false (3-second throttle per account) | PROTECTED: 429 after 2 attempts |
+| WriteFreely | RATE_LIMIT `POST /api/me/password` | true | CONFIRMED: 20 wrong current passwords, none limited |
+| WriteFreely | RATE_LIMIT `POST /auth/login` (web form) | false | INCONCLUSIVE: every answer is a redirect, which would hide a limit |
+| WriteFreely | post writes `POST`/`DELETE /api/posts/{post}` | (no findings) | PROTECTED: 401 and 403 for the other user |
+
+Every verdict agreed with the human review or declined to decide. Getting there took four fixes to
+the probes, each now tested: the rate-limit probe sends common field names (`alias`, `pass`) or the
+config's own body (`"$form": true` for form-encoded ones), a web page gets a form, a password change is
+tried as the signed-in owner, and 400s and redirect-only answers are inconclusive, not confirmed. A
+blog alias or collection in the path is a public name, so an open read there is reported as PUBLIC
+for a person to confirm.
