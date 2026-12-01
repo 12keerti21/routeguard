@@ -368,3 +368,21 @@ What the false findings had in common, and what changed:
 What is left is mostly checks inside model or service layers (growthbook's `canCreate` hooks,
 navidrome's `userFilter`, Gitea's runner-task checks), records public by design (RealWorld profiles,
 forum posts), and NestJS custom guards such as `@MaintenanceRoute()`.
+
+## 10. Confirmed live: memos
+
+The static scan of memos v0.25.2 flags the advisory routes HIGH (section 8). `routeguard verify
+--allow-writes` then replayed them in Docker against 0.25.2 and the fixed 0.25.3, with two ordinary
+users: Alice owns a private memo with a reaction and an attachment; Bob tries to reach them.
+
+| Route | 0.25.2 | 0.25.3 | Advisory |
+|---|---|---|---|
+| `PATCH /api/v1/memos/:name/attachments` (Bob replaces Alice's attachments) | CONFIRMED (200) | PROTECTED (403) | GHSA-8p44-g572-557h |
+| `PATCH /api/v1/memos/:name/relations` | CONFIRMED (200) | PROTECTED (403) | fixed in the same release |
+| `DELETE /api/v1/reactions/:name` (Bob deletes Alice's reaction) | CONFIRMED (200) | PROTECTED (403) | GHSA-8jcj-g9f4-qx42 |
+
+On 0.25.3, Bob was still refused the private memo itself but could list its reactions and
+attachments (filename, size) and post a comment on it; `verify` reported those as CONFIRMED. No
+advisory covers them. The current release (26.11.3) refuses all of them, so they were closed later.
+Setup: three accounts through the public sign-up (the first becomes the host and is not used),
+personal access tokens for Alice and Bob, and the record names in the config's `routes`.
