@@ -49,7 +49,8 @@ for (const app of corpus) {
 		console.log(`! ${app.id}: could not fetch ${app.repo}@${app.commit.slice(0, 8)}`)
 		continue
 	}
-	const run = spawnSync("node", [cli, dir, "--json"], { encoding: "utf8", maxBuffer: 1 << 28 })
+	// --all: the benchmark measures every rule, suspects included
+	const run = spawnSync("node", [cli, dir, "--json", "--all"], { encoding: "utf8", maxBuffer: 1 << 28 })
 	let result
 	try {
 		result = JSON.parse(run.stdout)

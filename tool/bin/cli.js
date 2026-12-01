@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { mkdtempSync, readFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { mapRoutes } from "../src/mapper.js"
@@ -28,6 +28,7 @@ import { loadObserved, saveObserved, applyObservedToRoutes, applyObservedToFindi
 import { specRoutes } from "../src/spec.js"
 import { harRoutes } from "../src/har.js"
 import { judgeFindings, printCheck } from "../src/check.js"
+import { split, testPlan, configTemplate } from "../src/plan.js"
 
 const RULES = [bola, bfla, massAssignment, dataExposure, ssrf, rateLimit, businessFlow, userListing]
 // Go handlers get their own code checks; the path-only checks are shared
@@ -58,7 +59,9 @@ const checking = process.argv[2] === "check"
 const verifying = process.argv[2] === "verify" || checking
 // routeguard learn <dir>: what the scan worked out about this project, to confirm in .routeguard.json
 const learning = process.argv[2] === "learn"
-const args = process.argv.slice(verifying || learning ? 3 : 2)
+// routeguard plan <dir>: the requests check would make, and a starting config for them
+const planning = process.argv[2] === "plan"
+const args = process.argv.slice(verifying || learning || planning ? 3 : 2)
 const VALUE_FLAGS = new Set(["--fail-on", "--base-url", "--config", "--canary-host", "--rules", "--openapi", "--har"])
 const option = name => {
 	const i = args.indexOf(name)
@@ -75,6 +78,8 @@ const codeless = verifying && !target && Boolean(option("--har") || option("--op
 if ((!target && !codeless) || !SEVERITIES.includes(failOn) || (verifying && (!option("--base-url") || !option("--config")))) {
 	console.error("Usage: routeguard <project-dir> [--json | --sarif] [--fail-on LOW|MEDIUM|HIGH] [--rules <.routeguard.json>]")
 	console.error("       routeguard learn <project-dir> [--write]")
+	console.error("       routeguard plan <project-dir> [--write]: the live tests check would run, and a starting verify.json")
+	console.error("       --all shows suspects too (access control the code alone cannot settle), as findings")
 	console.error("       routeguard check <project-dir> --base-url <url> --config <file.json> [--allow-writes]: only bugs the running app confirms")
 	console.error("       verify also takes --save-observed (keep what the app answered for later scans), --openapi <spec> (add the routes a spec lists)")
 	console.error("       and --har <recording.har> (add the routes and ids in recorded traffic); with either, the project dir may be left out")
@@ -151,12 +156,19 @@ function printReport() {
 	const noAuth = routes.filter(r => !r.auth).length
 	console.log(`\n${routes.length} routes · ${noAuth} without an auth check · ${routes.filter(r => !r.role).length} without a role check`)
 
-	console.log(`\nFINDINGS (${findings.length})\n`)
-	for (const f of findings) {
+	console.log(`\nFINDINGS (${shown.length})${showAll ? "" : ": what the code alone settles"}\n`)
+	for (const f of shown) {
 		console.log(`[${f.severity}] ${f.rule}  ${f.route}  (${f.where})`)
 		console.log(`  ${f.owasp}`)
 		console.log(`  ${f.message}`)
 		console.log(`  Fix: ${f.fix}\n`)
+	}
+	if (!showAll && suspects.length) {
+		const byRule = Object.entries(suspects.reduce((m, f) => ({ ...m, [f.rule]: (m[f.rule] ?? 0) + 1 }), {}))
+		console.log(`TO TEST ON A RUNNING COPY (${suspects.length} suspects: ${byRule.map(([r, n]) => `${n} ${r}`).join(", ")})`)
+		console.log("  Access control that the code alone cannot settle. routeguard plan lists the requests,")
+		console.log("  routeguard check replays them as two users and reports only what the app confirms.")
+		console.log("  --all lists them here as findings.")
 	}
 }
 
@@ -186,7 +198,31 @@ function printVerification(results) {
 	console.log(`\n${sorted.length} routes replayed, ${probes.length} probes · ${count("CONFIRMED")} confirmed · ${count("PUBLIC")} public · ${count("PROTECTED")} protected · ${count("INCONCLUSIVE")} inconclusive · ${count("SKIPPED")} skipped`)
 }
 
-const exitCode = findings.some(f => SEVERITIES.indexOf(f.severity) >= SEVERITIES.indexOf(failOn)) ? 2 : 0
+// what the code alone settles is reported; access control is a suspect until a running copy confirms it
+const { facts, suspects } = split(findings)
+const showAll = args.includes("--all")
+const shown = showAll ? findings : facts
+const exitCode = shown.some(f => SEVERITIES.indexOf(f.severity) >= SEVERITIES.indexOf(failOn)) ? 2 : 0
+
+if (planning) {
+	const { tests, params } = testPlan(routes, suspects)
+	if (json) console.log(JSON.stringify({ tests, params }, null, 2))
+	else {
+		console.log(`${tests.length} requests to replay as two users${tests.some(t => t.suspect) ? `, ${tests.filter(t => t.suspect).length} of them on routes the scan suspects` : ""}:\n`)
+		for (const t of tests.slice(0, 60)) console.log(`  ${t.route.padEnd(56)} ${t.write ? "write " : "read  "} ${t.suspect ? `suspect: ${t.suspect}` : ""}`)
+		if (tests.length > 60) console.log(`  … ${tests.length - 60} more (--json lists them all)`)
+		console.log(`\nIds the config needs (or the app's own lists supply): ${params.join(", ") || "none"}`)
+		if (args.includes("--write")) {
+			const file = path.join(root, "verify.json")
+			if (existsSync(file)) console.log(`\n${path.relative(process.cwd(), file)} already exists; left as it is.`)
+			else {
+				writeFileSync(file, `${JSON.stringify(configTemplate(params), null, "\t")}\n`)
+				console.log(`\nWrote ${path.relative(process.cwd(), file)}: fill in two test users, then run routeguard check.`)
+			}
+		} else console.log("Run with --write for a starting verify.json, then: routeguard check <dir> --base-url <url> --config verify.json")
+	}
+	await new Promise(() => finish(0))
+}
 
 if (verifying) {
 	const config = JSON.parse(readFileSync(path.resolve(option("--config")), "utf8"))
@@ -216,11 +252,11 @@ if (verifying) {
 	}
 	finish(results.some(r => r.verdict === "CONFIRMED") ? 2 : 0)
 } else if (json) {
-	console.log(JSON.stringify({ routes, findings }, null, 2))
+	console.log(JSON.stringify(showAll ? { routes, findings } : { routes, findings: shown, suspects }, null, 2))
 	finish(exitCode)
 } else if (sarif) {
 	const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"))
-	console.log(JSON.stringify(toSarif(findings, version), null, 2))
+	console.log(JSON.stringify(toSarif(shown, version), null, 2))
 	finish(exitCode)
 } else {
 	printReport()

@@ -11,7 +11,7 @@ const VERBS = ["get", "post", "put", "patch", "delete", "head", "options"]
 // middleware and decorators that run on a route but say nothing about who is calling
 const NOT_ENFORCED = /unenforced|get_db\b|generate_session|get_session|db_session|sessionmaker|SessionLocal|SessionDep|get_async_session|get_locale|translator|get_settings|pagination|optional|maybe|limit|throttle|cache|csrf|cors|gzip|logger|logging|log_request|access_log|trace|swagger|doc|deprecat|validate|schema|marshal|expect|response|inject|transaction|atomic|timer|metric|vary|never_cache|cached|etag|require_http_methods|require_(GET|POST|safe)|api_view|staticmethod|classmethod|property|wraps|response_model|db_session|with_session|use_kwargs|use_args|doc_|tags?$/i
 const AUTH_NAME = /auth|login|logged|jwt|token|session|signed|current_?user|active_?user|require_?user|protect|bearer|api_?key|basic|oauth|oidc|keycloak|IsAuthenticated|permission|verified|get_current|requires/i
-const ROLE_NAME = /staff_member_required|admin|superuser|staff|role|permission_required|IsAdminUser|DjangoModelPermissions|DjangoObjectPermissions|scope|privilege|owner_?required|roles?_required|group_required|user_passes_test|PermissionRequired|has_?perm|rbac|acl|moderator|manager/i
+const ROLE_NAME = /staff_member_required|admin|super_?user|staff|role|permission_required|IsAdminUser|DjangoModelPermissions|DjangoObjectPermissions|scope|privilege|owner_?required|roles?_required|group_required|user_passes_test|PermissionRequired|has_?perm|rbac|acl|moderator|manager/i
 // DRF permission classes: AllowAny makes a view public whatever the defaults say
 const PUBLIC_PERMISSION = /^(AllowAny|permissions\.AllowAny)$/
 const READ_ONLY_OPEN = /OrReadOnly/

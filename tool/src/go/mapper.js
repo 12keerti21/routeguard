@@ -19,9 +19,9 @@ const FRAMEWORKS = [
 	["macaron", /(gopkg\.in\/macaron\.v1|github\.com\/go-macaron\/macaron)$/],
 	["net/http", /^net\/http$/]
 ]
-const CONSTRUCTOR = /^(gin\.(Default|New)|echo\.New\w*|fiber\.New|chi\.New\w*|mux\.NewRouter|http\.NewServeMux|httprouter\.New|web\.New\w*|flamego\.(New|Classic)|macaron\.(New|Classic))$/
+const CONSTRUCTOR = /^(gin\.(Default|New)|echo\.New\w*|fiber\.New|chi\.New\w*|mux\.NewRouter|http\.NewServeMux|httprouter\.New|web\.New\w*|flamego\.(New|Classic)|macaron\.(New|Classic)|routegroup\.(New|Mount|WithMux))$/
 // parameter types that carry a router into a function
-const ROUTER_TYPE = /^\*?(gin\.(Engine|RouterGroup|IRouter|IRoutes)|echo\.(Echo|Group)|fiber\.(App|Router|Group)|chi\.(Router|Mux)|mux\.Router|http\.ServeMux|httprouter\.Router|flamego\.(Flame|Router)|macaron\.(Macaron|Router)|router\.(Router|RouterGroup)(\[.*\])?)$/
+const ROUTER_TYPE = /^\*?(gin\.(Engine|RouterGroup|IRouter|IRoutes)|echo\.(Echo|Group)|fiber\.(App|Router|Group)|chi\.(Router|Mux)|mux\.Router|http\.ServeMux|httprouter\.Router|flamego\.(Flame|Router)|macaron\.(Macaron|Router)|router\.(Router|RouterGroup)(\[.*\])?|routegroup\.Bundle)$/
 const RETURNS_ROUTER = /gin\.Engine|RouterGroup|echo\.Echo|echo\.Group|fiber\.App|fiber\.Router|chi\.Mux|chi\.Router|mux\.Router|http\.ServeMux|httprouter\.Router|flamego\.Flame|macaron\.Macaron|http\.Handler\b/
 const VERB = { GET: "GET", POST: "POST", PUT: "PUT", PATCH: "PATCH", DELETE: "DELETE", HEAD: "HEAD", OPTIONS: "OPTIONS" }
 const ANY = /^(Any|All)$/
@@ -38,7 +38,7 @@ const NOT_ENFORCED = /optional|maybe|soft|limit|throttle|logger|logging|recover|
 const OPTIONAL = /optional|maybe|soft|skips GET/i
 const AUTH_NAME = /auth|jwt|token|login|logged|signed|sign_?in|protect|guard|bearer|api_?key|oauth|oidc|keycloak|require_?user|current_?user|basic_?auth|key_?auth|session/i
 // reqRepoWriter, mustBeOrgMember, ensureTeamAccess: a check on the caller's rights to something
-const ROLE_NAME = /admin|role|permission|rbac|acl|casbin|privilege|scope|owner|staff|superuser|can[A-Z]|is_?(admin|staff|owner)|require_?(admin|role|permission|owner|staff)|^(req|require|must|ensure|check)_?\w*(writer|reader|member|membership|access|collaborator|maintainer|manager|team|ownership)|^(req|require|must|ensure|check)_?(read|write|pull|push|edit|view|manage)\b|^Must(Pull|Push|Read|Write|Edit|View|Manage)|local_?only|internal_?only|APILocal|localhost_?only|auth_?internal|internal_?(auth|token)|service_?token/i
+const ROLE_NAME = /admin|role|permission|rbac|acl|casbin|privilege|scope|owner|staff|super_?user|can[A-Z]|is_?(admin|staff|owner)|require_?(admin|role|permission|owner|staff)|^(req|require|must|ensure|check)_?\w*(writer|reader|member|membership|access|collaborator|maintainer|manager|team|ownership)|^(req|require|must|ensure|check)_?(read|write|pull|push|edit|view|manage)\b|^Must(Pull|Push|Read|Write|Edit|View|Manage)|local_?only|internal_?only|APILocal|localhost_?only|auth_?internal|internal_?(auth|token)|service_?token/i
 // what a middleware's own code shows when its name says nothing
 const AUTH_BODY = /Authorization|Bearer|BasicAuth\(|DecodeBasic\(|ConstantTimeCompare\(|ParseWithClaims|jwt\.Parse|StatusUnauthorized|ErrUnauthorized|\b401\b|Cookie\(/
 const ROLE_BODY = /StatusForbidden|ErrForbidden|\b403\b|IsAdmin|\.Role\b|Permission/
@@ -50,7 +50,9 @@ export function classifyGo(names) {
 	const lasts = enforced.map(n => n.replace(/\(.*$/, "").split(".").at(-1))
 	const { auth, role } = classify(enforced)
 	const roleGo = role || [...enforced, ...lasts].some(n => ROLE_NAME.test(n))
-	return { auth: auth || roleGo || [...enforced, ...lasts].some(n => AUTH_NAME.test(n)), role: roleGo }
+	// logInfoWithBody is logging: "logIn" only counts as a login when no lowercase letter follows
+	const named = n => AUTH_NAME.test(n.replace(/[Ll]og_?[Ii]n(?=[a-z])/g, "log"))
+	return { auth: auth || roleGo || [...enforced, ...lasts].some(named), role: roleGo }
 }
 
 const exprName = node => {
@@ -343,6 +345,8 @@ export async function mapGoRoutes(root) {
 		const parent = object ? routerOf(object, local, info, file, depth) : null
 		const a = args(expr)
 		if (parent) {
+			// go-pkgz/routegroup: rapi := router.Mount("/api/v1"), rapi.Group(): a sub-bundle, with or without a prefix
+			if ((name === "Mount" && a.length === 1) || (name === "Group" && a.length === 0)) return makeRouter(parent, name === "Mount" ? (stringValue(a[0], ctx.consts) ?? `<${exprName(a[0])}>`) : "")
 			if (name === "Group" && a[0] && a[0].type !== "func_literal") {
 				const child = makeRouter(parent, stringValue(a[0], ctx.consts) ?? `<${exprName(a[0])}>`)
 				child.mw.push(...a.slice(1).map(m => middlewareName(m, local, info)))
@@ -538,7 +542,18 @@ export async function mapGoRoutes(root) {
 		if (target && (auth || hint || OPTIONAL.test(name))) learnKeys(target.node.text)
 		return hint ? `${name} (${hint})` : name
 	}
-	const bodyHint = text => (ROLE_BODY.test(text) && AUTH_BODY.test(text) ? "checksRole" : AUTH_BODY.test(text) ? "checksAuth" : null)
+	// a body that refuses: a credential read and a 401 is a login; a 403 on a role or permission test is a role.
+	// corsMiddleware lists "Authorization" among allowed headers, matchSiteID refuses another site: neither counts
+	const REFUSES_401 = /StatusUnauthorized|ErrUnauthorized|\b401\b|Unauthenticated|ErrNotAuthenticated/
+	const ROLE_WORDS = /IsAdmin|\.Role\b|Permission|Admin\b|Privilege|Scope/
+	const bodyHint = text => {
+		const refuses = REFUSES_401.test(text) || /StatusForbidden|ErrForbidden|\b403\b/.test(text)
+		// AUTH_BODY without the status codes: Authorization, Bearer, BasicAuth(), jwt.Parse, Cookie()
+		if (!refuses || !/Authorization"?\)|Header\.Get\("Authorization|Bearer |BasicAuth\(|DecodeBasic\(|ConstantTimeCompare\(|ParseWithClaims|jwt\.Parse|Cookie\(|Session/.test(text)) return null
+		// r.BasicAuth() then 403: a login that answers 403; a 403 alone, with no credential read, is no login
+		// basic auth or a constant-time compare against a configured secret: an operator's credential
+		return (ROLE_BODY.test(text) && ROLE_WORDS.test(text)) || /BasicAuth\(|ConstantTimeCompare\(/.test(text) ? "checksRole" : "checksAuth"
+	}
 
 	// h.GetOrder, handlers.GetOrder(db), mw(h), http.HandlerFunc(h): the function that handles the request
 	function unwrapHandler(expr, local, info, wrappers = []) {
