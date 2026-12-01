@@ -485,3 +485,21 @@ seven CONFIRMED results, and both kinds were wrong:
 
 After both fixes: nothing confirmed, the tag delete reported as accepted but harmless, the profiler
 routes refuted. Both fixes are covered by tests.
+
+## 15. `check` on Tandoor Recipes, and four more false confirmations removed
+
+Tandoor (Django REST Framework, separate spaces per household) with two users in different spaces, an
+OAuth token each, and a private recipe of Alice's. By hand, Bob gets 404 on Alice's records. The first
+`check` run reported over a hundred CONFIRMED reads; every one was wrong:
+
+| Cause | Fix |
+|---|---|
+| Routes were requested without Django's trailing slash; `/api/recipe/1` is the app's own page for any signed-in user | Django routes keep their slash |
+| That page is served only to signed-in users, so the anonymous catch-all check missed it | the catch-all is also asked for as the owner, and only an HTML page counts |
+| Actions such as `/recipe/1/protecting/` return an empty page to everyone | page bookkeeping (`count`, `next`, `timestamp`) is not data, so two empty pages are inconclusive |
+| `pk: 1` in the config also named built-in records (group 1 "guest") | a read is inconclusive when the other user's own list holds the same id |
+
+After the fixes: nothing confirmed on Tandoor, matching the manual check, and VAmPI's documented BOLA
+still confirmed. Across the five apps run live so far that the scan was not tuned on (LNbits,
+WriteFreely, Homebox, Tandoor, plus memos in section 10), `check` now makes no false confirmations;
+each fix that got it there has a test.
