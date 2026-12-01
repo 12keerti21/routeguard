@@ -8,7 +8,8 @@ import { runProbes } from "./probes.js"
 const WRITE = new Set(["PUT", "PATCH", "DELETE", "POST"])
 const OK = status => status >= 200 && status < 300
 // path parameters that name something public rather than pick a private record
-const PUBLIC_KEY = /^(username|user_?name|owner|org|org_?name|name|slug|login|handle|lang|locale)$/i
+// public names: a profile, a blog alias, a collection; the record behind them is meant to be read
+const PUBLIC_KEY = /^(username|user_?name|owner|org|org_?name|name|slug|login|handle|alias|collection|blog|lang|locale)$/i
 // routes about the caller's own account
 const SELF_PATH = /^(\/api(\/v\d+)?)?\/(user|me|my|self|account)(\/|$)/i
 const DENIED = status => [401, 403, 404].includes(status)
@@ -292,7 +293,7 @@ export async function verify({ routes, findings, baseUrl, config, allowWrites = 
 		return { path: prefix + path, missing }
 	}
 	const send = (method, url, headersFor, body) => call(baseUrl, method, url, headersFor, body, timeoutMs)
-	const probeContext = { baseUrl, prefix, headers, routes, findings, answers, fill, send, probes: probeOptions }
+	const probeContext = { baseUrl, prefix, headers, routes, findings, answers, fill, send, probes: { bodies: settings.bodies, ...probeOptions } }
 	results.push(...(await runProbes(probeContext)))
 	Object.defineProperty(results, "discovered", { value: discovered })
 	return results
