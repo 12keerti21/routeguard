@@ -181,11 +181,14 @@ function carriesData(response, path) {
 		return response.text.trim().length > 0
 	}
 	const echoed = new Set(path.split("/").map(decodeURIComponent))
+	// { count: 0, next: null, timestamp: "…", results: [] }: a page's own bookkeeping is not data
+	const PAGING = /^(count|total\w*|next|previous|prev|page\w*|per_?page|limit|offset|timestamp|time|date|created\w*|updated\w*|has_?more)$/i
 	const leaves = []
-	const visit = value => {
-		if (Array.isArray(value)) value.forEach(visit)
-		else if (value && typeof value === "object") Object.values(value).forEach(visit)
-		else if (value !== null && value !== "" && typeof value !== "boolean" && !echoed.has(String(value))) leaves.push(value)
+	const visit = (value, key) => {
+		if (key !== undefined && PAGING.test(key)) return
+		if (Array.isArray(value)) value.forEach(v => visit(v))
+		else if (value && typeof value === "object") Object.entries(value).forEach(([k, v]) => visit(v, k))
+		else if (value !== null && value !== "" && value !== 0 && typeof value !== "boolean" && !echoed.has(String(value))) leaves.push(value)
 	}
 	visit(body)
 	return leaves.length > 0
@@ -242,10 +245,11 @@ export async function verify({ routes, findings, baseUrl, config, allowWrites = 
 
 	const results = []
 	const answers = []
-	// a single-page app answers every unknown path with its index page and 200: that page means "not found"
-	const missing404 = await call(baseUrl, "GET", `${prefix}/routeguard-no-such-page-${Date.now().toString(36)}`, {}, undefined, timeoutMs)
-	const fallback = OK(missing404.status) ? missing404 : null
-	const real = r => (fallback && r && OK(r.status) && sameObject(r, fallback) ? { ...r, status: 404, fallback: true } : r)
+	// a single-page app answers every unknown path with its HTML index page and 200: that page means "not found"
+	// Tandoor serves it only to a signed-in user and redirects everyone else, so it is asked for both ways
+	const nowhere = `${prefix}/api/routeguard-no-such-page-${Date.now().toString(36)}`
+	const fallbacks = [await call(baseUrl, "GET", nowhere, {}, undefined, timeoutMs), await call(baseUrl, "GET", nowhere, headers.owner("GET", nowhere), undefined, timeoutMs)].filter(f => OK(f.status) && /html/i.test(f.headers["content-type"] ?? ""))
+	const real = r => (r && OK(r.status) && fallbacks.some(f => sameObject(r, f)) ? { ...r, status: 404, fallback: true } : r)
 	const readable = new Set(routes.filter(r => r.method === "GET").map(r => r.path))
 
 	for (const { route, staticRule, crossParent } of candidates(routes, findings, allowWrites)) {
@@ -257,7 +261,8 @@ export async function verify({ routes, findings, baseUrl, config, allowWrites = 
 			continue
 		}
 		const body = settings.bodies?.[key]
-		const url = prefix + path
+		// Django and DRF routes end in a slash; without it the request lands on another view or a redirect
+		const url = prefix + path + (route.framework === "django" && !path.endsWith("/") ? "/" : "")
 		const method = route.method === "ALL" ? "GET" : route.method
 		// the owner goes last for writes, so a delete by the other user is not hidden by the owner's own
 		// a write is judged by its effect: the owner reads the record before and after the other user's attempt
@@ -284,6 +289,15 @@ export async function verify({ routes, findings, baseUrl, config, allowWrites = 
 		const shared = Object.values(found.sources).filter(d => !d.ownerOnly && !(d.param in given))
 		if (verdict.verdict === "CONFIRMED" && /owner's data/.test(verdict.reason) && shared.length)
 			verdict = { verdict: "INCONCLUSIVE", reason: `the other user can also list :${shared.map(d => d.param).join(", :")}, so reading it may be allowed; give an id only the owner has` }
+		// a fixed id from the config may name a record everyone shares (group 1, "guest"): if the other user's
+		// own list at the parent path holds it too, reading it proves nothing
+		if (verdict.verdict === "CONFIRMED" && /owner's data/.test(verdict.reason)) {
+			const id = decodeURIComponent(url.replace(/\/$/, "").split("/").at(-1))
+			const listUrl = url.replace(/\/[^/]+\/?$/, route.framework === "django" ? "/" : "")
+			const list = readable.has(route.path.replace(/\/[:{]\w+\}?$/, "")) ? await call(baseUrl, "GET", listUrl, headers.other("GET", listUrl), undefined, timeoutMs) : null
+			if (list && OK(list.status) && new RegExp(`"(id|pk|uuid|name)"\\s*:\\s*"?${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"?[,}]`).test(list.text))
+				verdict = { verdict: "INCONCLUSIVE", reason: `the other user's own list at ${listUrl} holds this id too, so it is likely shared` }
+		}
 		results.push({ route: key, path: url, staticRule, ...verdict, status: { owner: owner?.status, other: other.status, anonymous: anonymous.status } })
 		// cross-parent: the other user keeps the owner's child id but puts their own parent in the URL,
 		// where their role holds (users.other.params: { "reponame": "mine", "index": "1" })
