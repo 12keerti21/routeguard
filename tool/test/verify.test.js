@@ -111,6 +111,11 @@ test("a route the code leaves open is public, not a finding", async () => {
 	assert.equal((await run())["GET /open/:id"].verdict, "PUBLIC")
 })
 
+test("an operator route the scan rated LOW is not confirmed when an ordinary user reaches it", async () => {
+	const results = await verify({ routes, findings: [{ rule: "BFLA", severity: "LOW", route: "GET /admin/stats" }], baseUrl, config })
+	assert.notEqual(results.find(r => r.route === "GET /admin/stats").verdict, "CONFIRMED")
+})
+
 test("a route whose code expects a login but answers anonymously is confirmed", async () => {
 	assert.match((await run())["GET /forgot-auth/:id"].reason, /expects a login/)
 })
