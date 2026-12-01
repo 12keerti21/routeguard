@@ -728,6 +728,11 @@ export async function mapPyRoutes(root) {
 		}
 		const entries = (list, file, prefix, mw, anchored, depth) => {
 			if (!list || depth > 8) return
+			// urlpatterns = i18n_patterns(path(…), …): every route under /{lang}/, /en/ by default
+			if (list.type === "call" && callName(list) === "i18n_patterns") {
+				for (const arg of posArgs(list)) entries({ type: "list", namedChildren: [arg] }, file, `${prefix}/{lang}`, mw, anchored, depth + 1)
+				return
+			}
 			if (list.type === "binary_operator") {
 				entries(field(list, "left"), file, prefix, mw, anchored, depth + 1)
 				entries(field(list, "right"), file, prefix, mw, anchored, depth + 1)
@@ -760,8 +765,9 @@ export async function mapPyRoutes(root) {
 				const full = `${prefix}/${route}`
 				if (view.type === "call" && callName(view) === "include") {
 					const target = posArgs(view)[0]
-					const modName = pyString(target, consts)
 					const tuple = target?.type === "tuple" ? target.namedChildren[0] : null
+					// include(("wger.config.urls", "config"), namespace="config"): a module and its app name
+					const modName = pyString(target, consts) ?? pyString(tuple, consts)
 					if (modName) {
 						const f = moduleFiles.get(modName)
 						if (f) expand(f, full, mw, anchored, depth + 1)
@@ -782,7 +788,7 @@ export async function mapPyRoutes(root) {
 						const found = lookup(target.text, file)
 						if (found?.kind === "module") expand(found.file, full, mw, anchored, depth + 1)
 						else if (found?.kind === "object") entries(found.node, found.file, full, mw, anchored, depth + 1)
-					} else if (tuple || target?.type === "list") entries(tuple ?? target, file, full, mw, anchored, depth + 1)
+					} else if ((tuple && tuple.type !== "string") || target?.type === "list") entries(tuple ?? target, file, full, mw, anchored, depth + 1)
 					continue
 				}
 				// path("admin/", admin.site.urls): Django's admin, staff only

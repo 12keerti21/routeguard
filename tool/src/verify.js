@@ -43,7 +43,11 @@ export async function call(baseUrl, method, path, headers = {}, body, timeoutMs)
 			redirect: "manual",
 			signal: controller.signal
 		})
-		return { status: res.status, text: await res.text(), headers: Object.fromEntries(res.headers) }
+		const answered = Object.fromEntries(res.headers)
+		// 302 to /user/login?next=…: the app's way of refusing a browser, counted as 401
+		if (res.status >= 300 && res.status < 400 && /log_?in|sign_?in|auth|account\/login/i.test(answered.location ?? ""))
+			return { status: 401, redirectedTo: answered.location, text: await res.text(), headers: answered }
+		return { status: res.status, text: await res.text(), headers: answered }
 	} catch (error) {
 		return { status: 0, text: "", headers: {}, error: error.name === "AbortError" ? "timeout" : error.message }
 	} finally {
@@ -160,7 +164,9 @@ function sameObject(a, b) {
 			JSON.stringify(value, (key, v) => (/^(updatedAt|createdAt|timestamp|time|date|requestId|csrf\w*)$/i.test(key) ? undefined : v))
 		return strip(JSON.parse(a.text)) === strip(JSON.parse(b.text))
 	} catch {
-		return false
+		// an HTML page: each user's form carries its own CSRF token and nonces
+		const page = t => t.replace(/(name="csrfmiddlewaretoken"|name="_csrf\w*"|name="authenticity_token"|csrf[-_]?token)[^>]*/gi, "$1").replace(/nonce="[^"]*"/g, "")
+		return /<html|<form/i.test(a.text) && page(a.text) === page(b.text)
 	}
 }
 
@@ -294,9 +300,12 @@ export async function verify({ routes, findings, baseUrl, config, allowWrites = 
 
 // CONFIRMED: someone got in who should not · PUBLIC: open to anyone, and the code never asks for a login,
 // so it is probably meant to be public · PROTECTED: the second user was refused or got their own data
+// /{lang}/config/…: a language or format in the path picks no record
+const NOT_AN_ID = /^(lang|language|locale|lng|format|version|api_?version)$/i
+
 function judge(route, staticRule, owner, other, anonymous, path) {
 	if (other.error) return { verdict: "INCONCLUSIVE", reason: `request failed: ${other.error}` }
-	const takesId = /[:{]/.test(route.path)
+	const takesId = (route.path.match(/[:{](\w+)/g) ?? []).some(p => !NOT_AN_ID.test(p.slice(1)))
 
 	if (OK(anonymous.status) && (!takesId || (owner && OK(owner.status) && sameObject(owner, anonymous)))) {
 		// a list or index read with no static finding, or one keyed only by a public name (/packages/{username},
@@ -308,6 +317,9 @@ function judge(route, staticRule, owner, other, anonymous, path) {
 		if (staticRule) return { verdict: "CONFIRMED", reason: "anyone can reach it, with no credentials" }
 		return { verdict: "PUBLIC", reason: "open to anyone and the code asks for no login; confirm it is meant to be public" }
 	}
+	// an operator route that refuses the ordinary user and anonymous callers is protected, whoever the owner is
+	if (!takesId && staticRule && DENIED(other.status) && DENIED(anonymous.status))
+		return { verdict: "PROTECTED", reason: `an ordinary user was refused (${other.status}), and so was an anonymous caller` }
 	if (owner && !OK(owner.status)) return { verdict: "INCONCLUSIVE", reason: `the owner got ${owner.status}: check the ids and paths in the config` }
 	// readable with no credentials and the code asks for none, even if the answer varies per viewer
 	if (OK(anonymous.status) && !route.auth && !staticRule)

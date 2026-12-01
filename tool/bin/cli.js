@@ -27,6 +27,7 @@ import { learn } from "../src/learn.js"
 import { loadObserved, saveObserved, applyObservedToRoutes, applyObservedToFindings } from "../src/observed.js"
 import { specRoutes } from "../src/spec.js"
 import { harRoutes } from "../src/har.js"
+import { judgeFindings, printCheck } from "../src/check.js"
 
 const RULES = [bola, bfla, massAssignment, dataExposure, ssrf, rateLimit, businessFlow, userListing]
 // Go handlers get their own code checks; the path-only checks are shared
@@ -52,7 +53,9 @@ const SEVERITIES = ["LOW", "MEDIUM", "HIGH"]
 const finish = code => process.stdout.write("", () => process.exit(code))
 
 // routeguard verify <dir> --base-url … --config …: replay the routes against a running app
-const verifying = process.argv[2] === "verify"
+// routeguard check <dir> --base-url … --config …: scan, replay, and report only what the app confirms
+const checking = process.argv[2] === "check"
+const verifying = process.argv[2] === "verify" || checking
 // routeguard learn <dir>: what the scan worked out about this project, to confirm in .routeguard.json
 const learning = process.argv[2] === "learn"
 const args = process.argv.slice(verifying || learning ? 3 : 2)
@@ -72,6 +75,7 @@ const codeless = verifying && !target && Boolean(option("--har") || option("--op
 if ((!target && !codeless) || !SEVERITIES.includes(failOn) || (verifying && (!option("--base-url") || !option("--config")))) {
 	console.error("Usage: routeguard <project-dir> [--json | --sarif] [--fail-on LOW|MEDIUM|HIGH] [--rules <.routeguard.json>]")
 	console.error("       routeguard learn <project-dir> [--write]")
+	console.error("       routeguard check <project-dir> --base-url <url> --config <file.json> [--allow-writes]: only bugs the running app confirms")
 	console.error("       verify also takes --save-observed (keep what the app answered for later scans), --openapi <spec> (add the routes a spec lists)")
 	console.error("       and --har <recording.har> (add the routes and ids in recorded traffic); with either, the project dir may be left out")
 	console.error("       routeguard verify <express-project-dir> --base-url <url> --config <file.json> [--allow-writes] [--probe-rate-limits] [--probe-ssrf [--canary-host <host>]] [--json]")
@@ -201,7 +205,10 @@ if (verifying) {
 			canaryHost: option("--canary-host") ?? config.canaryHost
 		}
 	})
-	if (json) console.log(JSON.stringify(results, null, 2))
+	const verdicts = checking ? judgeFindings(findings, results) : null
+	if (checking && json) console.log(JSON.stringify(verdicts, null, 2))
+	else if (checking) printCheck(verdicts)
+	else if (json) console.log(JSON.stringify(results, null, 2))
 	else printVerification(results)
 	if (args.includes("--save-observed") && !codeless) {
 		const file = saveObserved(root, results, option("--base-url"))
