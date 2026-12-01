@@ -242,6 +242,12 @@ export async function verify({ routes, findings, baseUrl, config, allowWrites = 
 
 	const results = []
 	const answers = []
+	// a single-page app answers every unknown path with its index page and 200: that page means "not found"
+	const missing404 = await call(baseUrl, "GET", `${prefix}/routeguard-no-such-page-${Date.now().toString(36)}`, {}, undefined, timeoutMs)
+	const fallback = OK(missing404.status) ? missing404 : null
+	const real = r => (fallback && r && OK(r.status) && sameObject(r, fallback) ? { ...r, status: 404, fallback: true } : r)
+	const readable = new Set(routes.filter(r => r.method === "GET").map(r => r.path))
+
 	for (const { route, staticRule, crossParent } of candidates(routes, findings, allowWrites)) {
 		const found = perRoute.get(route.path) ?? { values: {}, sources: {} }
 		const { path, missing } = fillPath(route, { ...found.values, ...params }, settings.routes ?? {})
@@ -254,11 +260,24 @@ export async function verify({ routes, findings, baseUrl, config, allowWrites = 
 		const url = prefix + path
 		const method = route.method === "ALL" ? "GET" : route.method
 		// the owner goes last for writes, so a delete by the other user is not hidden by the owner's own
-		const owner = WRITE.has(method) ? null : await call(baseUrl, method, url, headers.owner(method, url), body, timeoutMs)
-		const other = await call(baseUrl, method, url, headers.other(method, url), body, timeoutMs)
-		const anonymous = await call(baseUrl, method, url, {}, body, timeoutMs)
+		// a write is judged by its effect: the owner reads the record before and after the other user's attempt
+		const write = WRITE.has(method)
+		const canReread = write && readable.has(route.path)
+		const before = canReread ? real(await call(baseUrl, "GET", url, headers.owner("GET", url), undefined, timeoutMs)) : null
+		const owner = write ? null : real(await call(baseUrl, method, url, headers.owner(method, url), body, timeoutMs))
+		const other = real(await call(baseUrl, method, url, headers.other(method, url), body, timeoutMs))
+		const after = canReread ? real(await call(baseUrl, "GET", url, headers.owner("GET", url), undefined, timeoutMs)) : null
+		const anonymous = real(await call(baseUrl, method, url, {}, body, timeoutMs))
 		answers.push({ route, url, owner, other, anonymous })
 		let verdict = judge(route, staticRule, owner, other, anonymous, url)
+		if (verdict.verdict === "CONFIRMED" && /write was accepted/.test(verdict.reason)) {
+			// DeleteByGroup(gid, id) answers 204 and deletes nothing: acceptance alone proves nothing
+			if (!canReread) verdict = { verdict: "INCONCLUSIVE", reason: `another user's ${method} was accepted (${other.status}), but there is no read route to see whether anything changed` }
+			else if (!OK(before.status)) verdict = { verdict: "INCONCLUSIVE", reason: `the owner could not read the record first (${before.status}): check the ids in the config` }
+			else if (method === "DELETE" && !OK(after.status)) verdict = { verdict: "CONFIRMED", reason: "another user deleted the owner's record" }
+			else if (sameObject(before, after)) verdict = { verdict: "PROTECTED", reason: `another user's ${method} was accepted (${other.status}) but the owner's record did not change` }
+			else verdict = { verdict: "CONFIRMED", reason: `another user changed the owner's record (${method} ${other.status})` }
+		}
 		// an id the other user can also list may be theirs to read, so reading it proves nothing
 		// ids the config gives are the tester's choice; only discovered ones can be shared by accident
 		const given = { ...params, ...(settings.routes?.[key] ?? settings.routes?.[route.path] ?? {}) }
