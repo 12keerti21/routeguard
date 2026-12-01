@@ -209,6 +209,8 @@ function fillPath(route, params, overrides) {
 // called operator-only (BFLA), reads always, writes only when asked
 function candidates(routes, findings, allowWrites) {
 	const flagged = new Map(findings.map(f => [f.route, f.rule]))
+	// LOW: the scan itself thought the route probably fine (a client's config page, a version string)
+	const weak = new Set(findings.filter(f => f.severity === "LOW").map(f => f.route))
 	const crossParent = new Set(findings.filter(f => /cross-parent/.test(f.owasp ?? "")).map(f => f.route))
 	const seen = new Set()
 	return routes.filter(r => {
@@ -221,7 +223,10 @@ function candidates(routes, findings, allowWrites) {
 		if (!takesId && !operator) return false
 		seen.add(key)
 		return true
-	}).map(r => ({ route: r, staticRule: flagged.get(`${r.method} ${r.path}`) ?? null, crossParent: crossParent.has(`${r.method} ${r.path}`) }))
+	}).map(r => {
+		const key = `${r.method} ${r.path}`
+		return { route: r, staticRule: weak.has(key) ? null : (flagged.get(key) ?? null), crossParent: crossParent.has(key) }
+	})
 }
 
 // owner: the user who owns the ids in the config · other: a second ordinary user · anonymous: no credentials

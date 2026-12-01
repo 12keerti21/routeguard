@@ -139,6 +139,22 @@ npx routeguard-cli check ./my-api --base-url http://localhost:3000 --config veri
 
 It takes the same config and options as `verify`, below.
 
+### No config yet: `setup`
+
+`setup` writes `verify.json` for you. It signs up two test accounts through the app's own sign-up
+route, logs both in, and creates a few records as the first through its create routes, filling the
+fields each handler reads. Run it against a disposable copy only, since it writes to the database.
+
+```bash
+npx routeguard-cli setup ./my-api --base-url http://localhost:3000
+npx routeguard-cli check ./my-api --base-url http://localhost:3000 --config verify.json --allow-writes
+```
+
+It refuses to overwrite an existing `verify.json` without `--force`, and lists what it could not do
+(no sign-up route, a login it could not pass) so you can fill those in by hand. On OWASP Juice Shop,
+`setup` then `check` with no hand-written config confirmed an address takeover: another user's
+update moved the owner's address into their own list.
+
 ### Confirm findings against a running app
 
 Static analysis says where a check *looks* missing. `verify` proves it: it replays routes against a

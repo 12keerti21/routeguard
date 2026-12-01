@@ -29,6 +29,7 @@ import { specRoutes } from "../src/spec.js"
 import { harRoutes } from "../src/har.js"
 import { judgeFindings, printCheck } from "../src/check.js"
 import { split, testPlan, configTemplate } from "../src/plan.js"
+import { setup } from "../src/setup.js"
 
 const RULES = [bola, bfla, massAssignment, dataExposure, ssrf, rateLimit, businessFlow, userListing]
 // Go handlers get their own code checks; the path-only checks are shared
@@ -61,7 +62,9 @@ const verifying = process.argv[2] === "verify" || checking
 const learning = process.argv[2] === "learn"
 // routeguard plan <dir>: the requests check would make, and a starting config for them
 const planning = process.argv[2] === "plan"
-const args = process.argv.slice(verifying || learning || planning ? 3 : 2)
+// routeguard setup <dir> --base-url …: two test accounts and the first one's records, made through the app
+const settingUp = process.argv[2] === "setup"
+const args = process.argv.slice(verifying || learning || planning || settingUp ? 3 : 2)
 const VALUE_FLAGS = new Set(["--fail-on", "--base-url", "--config", "--canary-host", "--rules", "--openapi", "--har"])
 const option = name => {
 	const i = args.indexOf(name)
@@ -79,6 +82,7 @@ if ((!target && !codeless) || !SEVERITIES.includes(failOn) || (verifying && (!op
 	console.error("Usage: routeguard <project-dir> [--json | --sarif] [--fail-on LOW|MEDIUM|HIGH] [--rules <.routeguard.json>]")
 	console.error("       routeguard learn <project-dir> [--write]")
 	console.error("       routeguard plan <project-dir> [--write]: the live tests check would run, and a starting verify.json")
+	console.error("       routeguard setup <project-dir> --base-url <url> [--config <file>]: make two test accounts and data, write the config")
 	console.error("       --all shows suspects too (access control the code alone cannot settle), as findings")
 	console.error("       routeguard check <project-dir> --base-url <url> --config <file.json> [--allow-writes]: only bugs the running app confirms")
 	console.error("       verify also takes --save-observed (keep what the app answered for later scans), --openapi <spec> (add the routes a spec lists)")
@@ -203,6 +207,26 @@ const { facts, suspects } = split(findings)
 const showAll = args.includes("--all")
 const shown = showAll ? findings : facts
 const exitCode = shown.some(f => SEVERITIES.indexOf(f.severity) >= SEVERITIES.indexOf(failOn)) ? 2 : 0
+
+if (settingUp) {
+	if (!option("--base-url")) {
+		console.error("routeguard setup needs --base-url <url of a disposable test copy>")
+		process.exit(1)
+	}
+	const file = path.resolve(option("--config") ?? path.join(root, "verify.json"))
+	if (existsSync(file) && !args.includes("--force")) {
+		console.error(`${path.relative(process.cwd(), file)} already exists; pass --force to replace it, or --config <other file>`)
+		process.exit(1)
+	}
+	const made = await setup({ routes, baseUrl: option("--base-url"), root, log: line => console.log(line) })
+	const config = { $comment: "Made by routeguard setup against a disposable copy. Check the ids before running check.", users: made.users, params: made.params, routes: made.routes }
+	if (Object.keys(made.users).length === 2) {
+		writeFileSync(file, `${JSON.stringify(config, null, "\t")}\n`)
+		console.log(`\nWrote ${path.relative(process.cwd(), file)}: ${Object.keys(made.routes).length} routes with an id of the owner's. Next: routeguard check ${target} --base-url ${option("--base-url")} --config ${path.relative(process.cwd(), file)}`)
+	}
+	for (const note of made.notes) console.log(`note: ${note}`)
+	await new Promise(() => finish(Object.keys(made.users).length === 2 ? 0 : 1))
+}
 
 if (planning) {
 	const { tests, params } = testPlan(routes, suspects)
