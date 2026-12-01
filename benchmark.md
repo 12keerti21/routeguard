@@ -329,3 +329,35 @@ their old time entry through their own repository's URL (204), while the direct 
 On 1.25.5 the same request is refused (404). Across all 725 replayed requests that was the only
 CONFIRMED verdict; public package indexes and the caller's own `/user/…` writes are no longer
 reported as leaks.
+
+## 9. Precision on 73 real apps, reviewed one by one
+
+Every HIGH and MEDIUM finding on the 73 pinned apps in `bench/corpus.json` was checked against the
+app's source and labelled true or false, with the deciding line, in `bench/reviews.json`. The
+benchmark (`node bench/run.js`) rescans them on every change and fails if a true finding is lost.
+
+| | True | False | Precision |
+|---|---|---|---|
+| First review | 128 | 277 | 31.6% |
+| After the fixes below | 126 | 114 | 52.5% |
+
+Two of the 128 were relabelled false for consistency: a passkey login (as Gitea's passkey login
+already was) and a profiler registered only in debug mode (as Mattermost's already was).
+
+What the false findings had in common, and what changed:
+
+- **Checks declared, not called.** Fastify routes that list `config.permissions` for a global hook,
+  n8n controllers whose `@Middleware()` method checks access before every route, DRF
+  `throttle_classes` and `DEFAULT_THROTTLE_CLASSES`, and Django forms that call `rate_limit()`.
+- **Endpoints that exist only behind a setting.** pprof and metrics servers started after
+  `if !cfg.Metrics.Enable { return }`, a few calls up; `app.run(debug=True)` under `__main__` that no
+  Dockerfile or Procfile starts.
+- **Words that only look risky.** A sort `order`, a `verify` that checks an LFS object, a passkey
+  login, `system` as an adjective (`/agents/system/:id`), a "send a test" feature, client config and
+  static files under `/admin`, and reads under `/public/` or `/anchor/`.
+- **Copies that check inside the handler.** A second copy of a route with less middleware whose
+  handler validates the session or membership itself.
+
+What is left is mostly checks inside model or service layers (growthbook's `canCreate` hooks,
+navidrome's `userFilter`, Gitea's runner-task checks), records public by design (RealWorld profiles,
+forum posts), and NestJS custom guards such as `@MaintenanceRoute()`.

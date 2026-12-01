@@ -3,7 +3,6 @@
 		"routes": 38,
 		"findings": {
 			"HIGH BOLA PUT /workshop/api/mechanic/service_request/{service_request_id}": "tp",
-			"HIGH ERROR_LEAK (app-wide)": "fp",
 			"HIGH JWT (app-wide)": "fp",
 			"MEDIUM BOLA GET /community/api/v2/community/posts/{postID}": "fp",
 			"MEDIUM BOLA GET /workshop/api/mechanic/mechanic_report": "tp",
@@ -38,7 +37,6 @@
 		"findings": {
 			"HIGH BOLA PUT /<prefix>/_apis/pipelines/workflows/{run_id}/artifacts/{artifact_hash}/upload": "fp",
 			"HIGH BOLA PUT /<prefix>/_apis/pipelines/workflows/{run_id}/jobs/{job_id}/steps/{step_index}/summary": "fp",
-			"HIGH SHADOW_ROUTE GET /api/swagger": "fp",
 			"MEDIUM BOLA GET /-/ownername.png/{username}": "fp",
 			"MEDIUM BOLA GET /<prefix>/_apis/pipelines/workflows/{run_id}/artifacts/{artifact_hash}/download_url": "fp",
 			"MEDIUM BOLA GET /<prefix>/_apis/pipelines/workflows/{run_id}/artifacts/{artifact_id}/download": "fp",
@@ -51,7 +49,6 @@
 			"MEDIUM RATE_LIMIT POST /user/link_account_signup": "tp",
 			"MEDIUM RATE_LIMIT POST /user/login": "tp",
 			"MEDIUM RATE_LIMIT POST /user/sign_up": "tp",
-			"MEDIUM RATE_LIMIT POST /user/webauthn/passkey/login": "fp",
 			"MEDIUM RATE_LIMIT POST /{username}/{reponame}/info/lfs/locks/verify": "fp",
 			"MEDIUM RATE_LIMIT POST /{username}/{reponame}/info/lfs/verify": "fp"
 		}
@@ -59,17 +56,9 @@
 	"go/go-vikunja_vikunja": {
 		"routes": 202,
 		"findings": {
-			"HIGH BFLA GET /debug/pprof/cmdline": "fp",
-			"HIGH BFLA GET /debug/pprof/profile": "fp",
-			"HIGH BFLA GET /debug/pprof/symbol": "fp",
-			"HIGH BFLA GET /debug/pprof/trace": "fp",
-			"HIGH BFLA POST /debug/pprof/symbol": "fp",
-			"MEDIUM BFLA GET /api/v1/metrics": "fp",
 			"MEDIUM DATA_EXPOSURE POST /api/v1/shares/:share/auth": "fp",
 			"MEDIUM DATA_EXPOSURE POST /api/v1/user/settings/totp/enroll": "fp",
-			"MEDIUM DATA_EXPOSURE PUT /api/v1/user/settings/webhooks": "fp",
-			"MEDIUM SHADOW_ROUTE GET /api/v1/docs": "fp",
-			"MEDIUM SHADOW_ROUTE GET /api/v1/ws": "fp"
+			"MEDIUM DATA_EXPOSURE PUT /api/v1/user/settings/webhooks": "fp"
 		}
 	},
 	"go/gothinkster_golang-gin-realworld-example-app": {
@@ -86,35 +75,13 @@
 	},
 	"go/knadh_listmonk": {
 		"routes": 191,
-		"findings": {
-			"HIGH BFLA GET /admin/static/*": "fp",
-			"MEDIUM BFLA GET /api/config": "fp"
-		}
+		"findings": {}
 	},
 	"go/mattermost_mattermost": {
 		"routes": 843,
 		"findings": {
-			"HIGH BFLA ALL /debug": "fp",
-			"HIGH BFLA ALL /debug/pprof/allocs": "fp",
-			"HIGH BFLA ALL /debug/pprof/block": "fp",
-			"HIGH BFLA ALL /debug/pprof/cmdline": "fp",
-			"HIGH BFLA ALL /debug/pprof/goroutine": "fp",
-			"HIGH BFLA ALL /debug/pprof/heap": "fp",
-			"HIGH BFLA ALL /debug/pprof/mutex": "fp",
-			"HIGH BFLA ALL /debug/pprof/profile": "fp",
-			"HIGH BFLA ALL /debug/pprof/symbol": "fp",
-			"HIGH BFLA ALL /debug/pprof/threadcreate": "fp",
-			"HIGH BFLA ALL /debug/pprof/trace": "fp",
-			"HIGH BFLA DELETE /api/v4/system/e2e/ai_bridge": "fp",
-			"HIGH BFLA GET /api/v4/system/e2e/ai_bridge": "fp",
-			"HIGH BFLA GET /api/v4/system/notices/{team_id}": "fp",
-			"HIGH BFLA GET /api/v4/system/timezones": "fp",
-			"HIGH BFLA PUT /api/v4/system/e2e/ai_bridge": "fp",
 			"HIGH DATA_EXPOSURE POST /api/v4/oauth/apps/register": "fp",
 			"HIGH SSRF GET /api/v4/redirect_location": "fp",
-			"MEDIUM BFLA GET /api/v4/config/client": "fp",
-			"MEDIUM BFLA GET /api/v4/config/environment": "fp",
-			"MEDIUM BFLA GET /api/v4/content_flagging/flag/config": "fp",
 			"MEDIUM RATE_LIMIT POST /api/v4/users/email/verify": "fp",
 			"MEDIUM RATE_LIMIT POST /api/v4/users/password/reset": "fp"
 		}
@@ -122,8 +89,6 @@
 	"go/miniflux_v2": {
 		"routes": 179,
 		"findings": {
-			"MEDIUM BOLA GET /js/{checksum}/{filename}": "fp",
-			"MEDIUM BOLA GET /stylesheets/{checksum}/{filename}": "fp",
 			"MEDIUM DATA_EXPOSURE GET /v1/feeds/{feedID}": "fp",
 			"MEDIUM RATE_LIMIT POST /accounts/ClientLogin": "tp"
 		}
@@ -139,8 +104,7 @@
 		"findings": {
 			"HIGH BOLA ALL /file/attachments/{uid}": "unreviewed",
 			"HIGH BOLA ALL /file/attachments/{uid}/{filename}": "unreviewed",
-			"MEDIUM DATA_EXPOSURE GET /api/instance/profile": "unreviewed",
-			"MEDIUM RATE_LIMIT POST /api/auth/signin": "unreviewed"
+			"MEDIUM DATA_EXPOSURE GET /api/instance/profile": "unreviewed"
 		}
 	},
 	"go/woodpecker-ci_woodpecker": {
@@ -148,9 +112,6 @@
 		"findings": {
 			"HIGH BFLA GET /<server.Config.Server.RootPath>/api/secrets": "fp",
 			"HIGH BFLA GET /<server.Config.Server.RootPath>/api/secrets/:secret": "fp",
-			"MEDIUM BFLA GET /<server.Config.Server.RootPath>/metrics": "fp",
-			"MEDIUM BOLA GET /<server.Config.Server.RootPath>/api/badges/:repo_id_or_owner/:repo_name/cc.xml": "fp",
-			"MEDIUM BOLA GET /<server.Config.Server.RootPath>/api/badges/:repo_id_or_owner/:repo_name/status.svg": "fp",
 			"MEDIUM BOLA GET /<server.Config.Server.RootPath>/api/forges/:forge_id": "fp"
 		}
 	},
@@ -176,7 +137,6 @@
 	"py/getredash_redash": {
 		"routes": 132,
 		"findings": {
-			"MEDIUM BFLA GET /api/config": "fp",
 			"MEDIUM DATA_EXPOSURE GET /api/alerts/{alert_id}": "fp",
 			"MEDIUM DATA_EXPOSURE POST /api/alerts": "fp",
 			"MEDIUM DATA_EXPOSURE POST /api/alerts/{alert_id}": "fp",
@@ -184,10 +144,9 @@
 		}
 	},
 	"py/gothinkster_django-realworld-example-app": {
-		"routes": 21,
+		"routes": 20,
 		"findings": {
 			"HIGH BOLA DELETE /api/articles/{article_slug}/comments/{comment_pk}": "tp",
-			"HIGH BOLA PATCH /api/articles/{slug}": "fp",
 			"HIGH BOLA PUT /api/articles/{slug}": "tp",
 			"HIGH JWT (app-wide)": "tp",
 			"MEDIUM ERROR_LEAK (app-wide)": "tp",
@@ -220,7 +179,7 @@
 		}
 	},
 	"py/paperless-ngx_paperless-ngx": {
-		"routes": 110,
+		"routes": 109,
 		"findings": {
 			"MEDIUM RATE_LIMIT POST /api/profile/totp": "fp",
 			"MEDIUM RATE_LIMIT POST /api/users/{pk}/deactivate_totp": "fp"
@@ -252,7 +211,6 @@
 	"real/NodeBB": {
 		"routes": 104,
 		"findings": {
-			"MEDIUM BFLA GET /api/config": "fp",
 			"MEDIUM ERROR_LEAK (app-wide)": "fp",
 			"MEDIUM NON_PROD_ROUTE GET /<prefix>/test": "fp",
 			"MEDIUM RATE_LIMIT POST /login": "fp",
@@ -328,9 +286,6 @@
 			"MEDIUM BUSINESS_FLOW POST /b2b/v2/orders": "tp",
 			"MEDIUM BUSINESS_FLOW POST /rest/basket/:id/checkout": "tp",
 			"MEDIUM BUSINESS_FLOW PUT /rest/basket/:id/coupon/:coupon": "tp",
-			"MEDIUM RATE_LIMIT POST /rest/passkey/login-options": "fp",
-			"MEDIUM RATE_LIMIT POST /rest/passkey/login-verify": "tp",
-			"MEDIUM RATE_LIMIT POST /rest/passkey/register-verify": "fp",
 			"MEDIUM RATE_LIMIT POST /rest/user/login": "tp"
 		}
 	},
@@ -361,10 +316,7 @@
 		"findings": {
 			"HIGH BFLA GET /debug/events": "fp",
 			"MEDIUM BFLA GET /metrics": "fp",
-			"MEDIUM NON_PROD_ROUTE GET /dev/csrf": "fp",
-			"MEDIUM RATE_LIMIT POST /launchpad/register_admin": "fp",
-			"MEDIUM RATE_LIMIT POST /launchpad/register_ldap_admin": "fp",
-			"MEDIUM RATE_LIMIT POST /launchpad/register_saml_admin": "fp"
+			"MEDIUM NON_PROD_ROUTE GET /dev/csrf": "fp"
 		}
 	},
 	"real/uptime-kuma": {
@@ -377,54 +329,7 @@
 	},
 	"real/wiki": {
 		"routes": 353,
-		"findings": {
-			"HIGH BFLA DELETE /system/mcp/clients/:clientId": "fp",
-			"HIGH BFLA GET /system/mcp": "fp",
-			"HIGH BFLA GET /system/mcp/clients": "fp",
-			"HIGH BFLA GET /system/mcp/contributions": "fp",
-			"HIGH BFLA GET /system/mcp/status": "fp",
-			"HIGH BFLA GET /system/notifications": "fp",
-			"HIGH BFLA PUT /authentication/config": "fp",
-			"HIGH BFLA PUT /config": "fp",
-			"HIGH BFLA PUT /metrics": "fp",
-			"HIGH BFLA PUT /system/mcp": "fp",
-			"HIGH BFLA PUT /system/notifications": "fp",
-			"HIGH BOLA DELETE /:groupId": "fp",
-			"HIGH BOLA DELETE /:groupId/users/:userId": "fp",
-			"HIGH BOLA DELETE /:hookId": "fp",
-			"HIGH BOLA DELETE /:siteId/images/:kind": "fp",
-			"HIGH BOLA DELETE /authentication/strategies/:strategyId": "fp",
-			"HIGH BOLA DELETE /sites/:siteId/annotations/:annotationId": "fp",
-			"HIGH BOLA DELETE /sites/:siteId/approvals/rules/:ruleId": "fp",
-			"HIGH BOLA DELETE /sites/:siteId/blocks/:blockId": "fp",
-			"HIGH BOLA DELETE /sites/:siteId/glossary/:termId": "fp",
-			"HIGH BOLA DELETE /sites/:siteId/navigation/:navId": "fp",
-			"HIGH BOLA DELETE /system/mcp/clients/:clientId": "fp",
-			"HIGH BOLA POST /jobs/:jobId/retry": "fp",
-			"HIGH BOLA POST /schedule/:scheduleId/run": "fp",
-			"HIGH BOLA POST /sites/:siteId/approvals/rules": "fp",
-			"HIGH BOLA POST /sites/:siteId/blocks/import": "fp",
-			"HIGH BOLA PUT /:hookId": "fp",
-			"HIGH BOLA PUT /:siteId/images/:kind": "fp",
-			"HIGH BOLA PUT /:siteId/theme": "fp",
-			"HIGH BOLA PUT /authentication/strategies/:strategyId": "fp",
-			"HIGH BOLA PUT /sites/:siteId/analytics": "fp",
-			"HIGH BOLA PUT /sites/:siteId/approvals/rules/:ruleId": "fp",
-			"HIGH BOLA PUT /sites/:siteId/blocks": "fp",
-			"HIGH BOLA PUT /sites/:siteId/comments": "fp",
-			"HIGH BOLA PUT /sites/:siteId/navigation/pages/:pageId": "fp",
-			"HIGH BOLA PUT /sites/:siteId/pages/:pageId/suggestions/self": "fp",
-			"HIGH BOLA PUT /sites/:siteId/pages/:pageId/watch": "fp",
-			"HIGH BOLA PUT /sites/:siteId/storage": "fp",
-			"HIGH BOLA PUT /sites/:siteId/tree/folders/:folderId/color": "fp",
-			"MEDIUM BFLA GET /authentication/config": "fp",
-			"MEDIUM BFLA GET /config": "fp",
-			"MEDIUM BFLA GET /metrics": "fp",
-			"MEDIUM MASS_ASSIGNMENT POST /sites/:siteId/glossary": "fp",
-			"MEDIUM MASS_ASSIGNMENT PUT /sites/:siteId/glossary/:termId": "fp",
-			"MEDIUM NON_PROD_ROUTE POST /test": "fp",
-			"MEDIUM RATE_LIMIT POST /_oauth/register": "fp"
-		}
+		"findings": {}
 	},
 	"scan/HumanSignal_label-studio": {
 		"routes": 297,
@@ -433,19 +338,12 @@
 	"scan/baserow_baserow": {
 		"routes": 808,
 		"findings": {
-			"MEDIUM BUSINESS_FLOW POST /field/{field_id}/workflow_actions/order": "fp",
-			"MEDIUM BUSINESS_FLOW POST /order": "fp",
-			"MEDIUM BUSINESS_FLOW POST /tables/database/{database_id}/order": "fp",
-			"MEDIUM BUSINESS_FLOW POST /views/table/{table_id}/order": "fp",
-			"MEDIUM BUSINESS_FLOW POST /workspace/{workspace_id}/order": "fp",
 			"MEDIUM RATE_LIMIT POST /preview/{builder_id}/user-sources/{user_source_id}/token-auth": "tp",
 			"MEDIUM RATE_LIMIT POST /public/{slug}/auth": "tp",
 			"MEDIUM RATE_LIMIT POST /reset-password": "tp",
-			"MEDIUM RATE_LIMIT POST /send-reset-password-email": "fp",
 			"MEDIUM RATE_LIMIT POST /token-verify": "fp",
 			"MEDIUM RATE_LIMIT POST /two-factor-auth/verify": "unreviewed",
 			"MEDIUM RATE_LIMIT POST /user-source/{user_source_id}/token-auth": "tp",
-			"MEDIUM RATE_LIMIT POST /verify": "fp",
 			"MEDIUM RATE_LIMIT POST /verify-email": "fp",
 			"MEDIUM RATE_LIMIT POST /views/{slug}/public/auth": "tp"
 		}
@@ -456,34 +354,19 @@
 			"MEDIUM BFLA POST /api/web/repo/create": "fp",
 			"MEDIUM BFLA POST /api/web/user/settings/tokens": "fp",
 			"MEDIUM BOLA DELETE /api/web/{owner}/{repo}/editor/uploads/{uuid}": "tp",
-			"MEDIUM BOLA GET /-/avatars/{id}": "fp",
 			"MEDIUM BOLA GET /api/v1/repos/{username}/{reponame}/editorconfig/{filename}": "fp",
 			"MEDIUM BOLA GET /api/v1/repos/{username}/{reponame}/milestones/{id}": "fp",
 			"MEDIUM BOLA GET /api/v1/users/{username}/following/{target}": "fp",
-			"MEDIUM RATE_LIMIT POST /api/web/user/mfa": "tp",
-			"MEDIUM RATE_LIMIT POST /{owner}/{repo}/info/lfs/objects/basic/verify": "fp"
+			"MEDIUM RATE_LIMIT POST /api/web/user/mfa": "tp"
 		}
 	},
 	"scan/makeplane_plane": {
 		"routes": 713,
 		"findings": {
-			"MEDIUM BOLA GET /api/public/anchor/{anchor}/intakes/{intake_id}/inbox-issues": "fp",
-			"MEDIUM BOLA GET /api/public/anchor/{anchor}/intakes/{intake_id}/intake-issues": "fp",
-			"MEDIUM BOLA GET /api/public/anchor/{anchor}/intakes/{intake_id}/intake-issues/{pk}": "fp",
-			"MEDIUM BOLA GET /api/public/assets/v2/anchor/{anchor}/{pk}": "fp",
-			"MEDIUM RATE_LIMIT POST /api/instances/admins/sign-up-screen-visited": "fp",
-			"MEDIUM RATE_LIMIT POST /auth/forgot-password": "fp",
 			"MEDIUM RATE_LIMIT POST /auth/reset-password/{uidb64}/{token}": "tp",
-			"MEDIUM RATE_LIMIT POST /auth/spaces/forgot-password": "fp",
 			"MEDIUM RATE_LIMIT POST /auth/spaces/reset-password/{uidb64}/{token}": "tp",
-			"MEDIUM SHADOW_ROUTE DELETE /api/workspaces/{slug}/projects/{pk}": "fp",
-			"MEDIUM SHADOW_ROUTE GET /api/v1/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/issue-attachments": "fp",
-			"MEDIUM SHADOW_ROUTE GET /api/v1/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/issue-attachments/{pk}": "fp",
 			"MEDIUM SHADOW_ROUTE GET /api/workspaces/{slug}/projects/{project_id}/cycles/{cycle_id}/cycle-issues/{issue_id}": "fp",
 			"MEDIUM SHADOW_ROUTE GET /api/workspaces/{slug}/stickies/{pk}": "fp",
-			"MEDIUM SHADOW_ROUTE GET /api/workspaces/{slug}/work-items/{project_identifier}-{issue_identifier}": "fp",
-			"MEDIUM SHADOW_ROUTE PATCH /api/workspaces/{slug}/projects/{pk}": "fp",
-			"MEDIUM SHADOW_ROUTE POST /api/v1/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/issue-attachments": "fp",
 			"MEDIUM SHADOW_ROUTE PUT /api/workspaces/{slug}/projects/{project_id}/issues/{pk}": "fp",
 			"MEDIUM SSRF GET /api/unsplash": "tp"
 		}
@@ -491,24 +374,13 @@
 	"scan/n8n-io_n8n": {
 		"routes": 1106,
 		"findings": {
-			"HIGH BFLA DELETE /rest/agents/system/:agentId/chat/:threadId/queue/:queueId": "fp",
 			"HIGH BFLA GET /rest/debug/multi-main-setup": "fp",
-			"HIGH BFLA PATCH /rest/agents/system/:agentId/chat/:threadId/queue/:queueId": "fp",
-			"HIGH BFLA POST /rest/agents/system/:agentId/chat/:threadId/queue/:queueId/reorder": "fp",
-			"HIGH BFLA POST /rest/agents/system/:agentId/chat/:threadId/queue/:queueId/steer": "fp",
 			"MEDIUM BFLA GET /metrics": "fp",
-			"MEDIUM BFLA GET /rest/ai/gateway/config": "fp",
 			"MEDIUM BFLA POST /rest/mcp-registry/test/seed": "fp",
 			"MEDIUM BOLA GET /api/v1/credentials/schema/:credentialTypeName": "fp",
 			"MEDIUM BOLA GET /rest/community-node-types/:name": "fp",
-			"MEDIUM BOLA GET /rest/projects/:projectId/self-healing-configurations/options": "fp",
 			"MEDIUM BOLA GET /rest/roles/:slug": "fp",
-			"MEDIUM BOLA GET /rest/workflow-stats/:id/counts": "fp",
-			"MEDIUM BOLA GET /rest/workflow-stats/:id/data-loaded": "fp",
-			"MEDIUM BOLA GET /rest/workflow-stats/:id/times": "fp",
 			"MEDIUM NON_PROD_ROUTE POST /rest/dev/reload": "fp",
-			"MEDIUM RATE_LIMIT POST /rest/e2e/reset": "fp",
-			"MEDIUM RATE_LIMIT POST /rest/instance-ai/test/reset": "fp",
 			"MEDIUM RATE_LIMIT POST /rest/mfa/enforce-mfa": "fp",
 			"MEDIUM UNSAFE_CONSUMPTION (app-wide)": "fp"
 		}
@@ -554,33 +426,18 @@
 	"scan2/goauthentik_authentik": {
 		"routes": 101,
 		"findings": {
-			"HIGH BFLA ALL /debug/dump_config": "fp",
-			"HIGH BFLA ALL /debug/pprof/cmdline": "fp",
-			"HIGH BFLA ALL /debug/pprof/profile": "fp",
-			"HIGH BFLA ALL /debug/pprof/symbol": "fp",
-			"HIGH BFLA ALL /debug/pprof/trace": "fp",
-			"MEDIUM JWT (app-wide)": "fp",
-			"MEDIUM RATE_LIMIT POST /application/ssf/{application_slug}/stream/verify": "fp"
+			"MEDIUM JWT (app-wide)": "fp"
 		}
 	},
 	"scan2/growthbook_growthbook": {
 		"routes": 657,
 		"findings": {
-			"MEDIUM BFLA GET /config/:key": "fp",
-			"MEDIUM BFLA GET /metrics": "fp",
-			"MEDIUM BFLA GET /metrics/:id/experiments": "fp",
-			"MEDIUM BFLA GET /metrics/:id/gen-description": "fp",
-			"MEDIUM BFLA GET /metrics/:id/northstar": "fp",
 			"MEDIUM BFLA POST /decision-criteria": "fp",
 			"MEDIUM BFLA POST /metrics": "fp",
-			"MEDIUM BUSINESS_FLOW PUT /experiment/:id/order": "fp",
 			"MEDIUM DATA_EXPOSURE GET /orphaned-users": "fp",
 			"MEDIUM MASS_ASSIGNMENT POST /": "fp",
 			"MEDIUM MASS_ASSIGNMENT POST /webhook-secrets": "fp",
 			"MEDIUM MASS_ASSIGNMENT PUT /:id": "fp",
-			"MEDIUM NON_PROD_ROUTE POST /:id/test": "fp",
-			"MEDIUM NON_PROD_ROUTE POST /event-webhooks/test": "fp",
-			"MEDIUM NON_PROD_ROUTE POST /test": "fp",
 			"MEDIUM RATE_LIMIT POST /auth/change-password": "tp",
 			"MEDIUM RATE_LIMIT POST /auth/forgot": "tp",
 			"MEDIUM RATE_LIMIT POST /auth/login": "tp",
@@ -604,12 +461,8 @@
 			"HIGH BFLA POST /api/admin/database-backups/start-restore": "fp",
 			"HIGH BFLA POST /api/admin/database-backups/upload": "fp",
 			"HIGH BFLA POST /api/admin/maintenance": "fp",
-			"MEDIUM BFLA GET /api/public/config": "fp",
-			"MEDIUM BFLA GET /api/public/config/defaults": "fp",
-			"MEDIUM BFLA GET /api/server/config": "fp",
 			"MEDIUM ERROR_LEAK (app-wide)": "fp",
 			"MEDIUM RATE_LIMIT POST /api/admin/maintenance/login": "tp",
-			"MEDIUM RATE_LIMIT POST /api/auth/admin-sign-up": "fp",
 			"MEDIUM RATE_LIMIT POST /api/auth/login": "tp"
 		}
 	},
@@ -617,12 +470,6 @@
 		"routes": 564,
 		"findings": {
 			"MEDIUM BFLA POST /api/v2/public/abuse-reports": "fp",
-			"MEDIUM BOLA GET /api/v1/db/public/calendar-view/:sharedViewUuid": "fp",
-			"MEDIUM BOLA GET /api/v1/db/public/calendar-view/:sharedViewUuid/countByDate": "fp",
-			"MEDIUM BOLA GET /api/v2/public/calendar-view/:sharedViewUuid": "fp",
-			"MEDIUM BOLA GET /api/v2/public/calendar-view/:sharedViewUuid/countByDate": "fp",
-			"MEDIUM BOLA GET /api/v2/public/oauth/client/:clientId": "fp",
-			"MEDIUM BOLA GET /api/v2/public/shared-view/:sharedViewUuid/downloadAttachment/:columnId/:rowId": "fp",
 			"MEDIUM BOLA GET /dl/:param1([a-zA-Z0-9_-]+)/:param2([a-zA-Z0-9_-]+)/:filename(*)": "fp",
 			"MEDIUM BOLA GET /download/:filename(*)": "fp",
 			"MEDIUM BOLA POST /api/v2/public/export/:publicDataUuid/:exportAs": "fp",
@@ -637,18 +484,13 @@
 			"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/cart/voucher": "unreviewed",
 			"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/w/{cart_namespace}/cart/voucher": "unreviewed",
 			"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/{cart_namespace}/cart/voucher": "unreviewed",
-			"MEDIUM ERROR_LEAK (app-wide)": "fp",
 			"MEDIUM JWT (app-wide)": "fp",
-			"MEDIUM RATE_LIMIT POST /forgot": "fp",
-			"MEDIUM RATE_LIMIT POST /login/2fa": "fp",
-			"MEDIUM RATE_LIMIT POST /settings/email/verify": "fp",
 			"MEDIUM RATE_LIMIT POST /{organizer}/{event}/auth": "fp"
 		}
 	},
 	"scan2/spiral-project_ihatemoney": {
 		"routes": 64,
 		"findings": {
-			"HIGH ERROR_LEAK (app-wide)": "fp",
 			"HIGH JWT (app-wide)": "tp",
 			"MEDIUM RATE_LIMIT POST /password-reminder": "tp",
 			"MEDIUM RATE_LIMIT POST /reset-password": "tp"
@@ -657,7 +499,6 @@
 	"scan3/AlistGo_alist": {
 		"routes": 359,
 		"findings": {
-			"HIGH BFLA ALL /<conf.URL.Path>/debug/pprof/*name": "tp",
 			"MEDIUM RATE_LIMIT POST /<conf.URL.Path>/api/auth/2fa/verify": "fp",
 			"MEDIUM RATE_LIMIT POST /api/v2/auth/login": "fp"
 		}
@@ -678,7 +519,7 @@
 		"findings": {}
 	},
 	"scan3/inventree_InvenTree": {
-		"routes": 824,
+		"routes": 744,
 		"findings": {}
 	},
 	"scan3/semaphoreui_semaphore": {

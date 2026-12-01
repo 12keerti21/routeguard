@@ -659,8 +659,8 @@
 			"why": "Checks no credential; only issues a WebAuthn challenge (server.ts:511)."
 		},
 		"MEDIUM RATE_LIMIT POST /rest/passkey/login-verify": {
-			"label": "tp",
-			"why": "Public login step with no limiter (server.ts:512), though a WebAuthn signature is not guessable, so low impact."
+			"label": "fp",
+			"why": "WebAuthn login checks a signature from the user's private key; nothing guessable, as for Gitea's passkey login (relabelled for consistency)."
 		},
 		"MEDIUM RATE_LIMIT POST /rest/passkey/register-verify": {
 			"label": "fp",
@@ -1489,6 +1489,10 @@
 		"MEDIUM RATE_LIMIT POST /api/v2/auth/login": {
 			"label": "fp",
 			"why": "Outbound qBittorrent client call, not a route this app serves (pkg/qbittorrent/client.go:81)."
+		},
+		"HIGH BFLA ALL /<conf.URL.Path>/debug/pprof/*name": {
+			"label": "fp",
+			"why": "Registered only when flags.Debug or flags.Dev (server/router.go:122), like the other setting-gated pprof listeners (relabelled for consistency)."
 		}
 	},
 	"scan3/FlowiseAI_Flowise": {
