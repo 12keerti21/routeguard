@@ -47,6 +47,17 @@ const server = http.createServer((req, res) => {
 	if (req.method === "PUT" && req.url.startsWith("/user/following/")) return user ? send(204, {}) : send(401, {})
 	if (req.url === "/admin/stats") return user ? send(200, { users: 2, at: Date.now() }) : send(401, {})
 	if (req.url === "/admin/protected") return user === "a" ? send(200, {}) : send(403, {})
+	// a Django-style form page: a fresh CSRF token on every load, a redirect to the login page when refused
+	const page = () => {
+		res.writeHead(200, { "content-type": "text/html" })
+		res.end(`<html><form><input type="hidden" name="csrfmiddlewaretoken" value="${Math.random()}">Default gym</form></html>`)
+	}
+	const toLogin = () => {
+		res.writeHead(302, { location: `/en/user/login?next=${req.url}` })
+		res.end()
+	}
+	if (req.url === "/en/config/open/edit") return page()
+	if (req.url === "/en/config/locked/edit") return toLogin()
 	send(404, {})
 })
 
@@ -252,4 +263,52 @@ test("with no code, verify takes routes and the owner's ids from a browser recor
 	} finally {
 		rmSync(dir, { recursive: true, force: true })
 	}
+})
+
+test("check sorts static findings by what the running app did", async () => {
+	const { judgeFindings } = await import("../src/check.js")
+	const findings = [
+		{ rule: "BOLA", severity: "HIGH", route: "GET /leaky/:id", where: "a.js:1", owasp: "API1", fix: "scope it" },
+		{ rule: "BOLA", severity: "MEDIUM", route: "GET /scoped/:id", where: "a.js:2" },
+		{ rule: "JWT", severity: "HIGH", route: "(app-wide)", where: "a.js:3" },
+		{ rule: "BOLA", severity: "LOW", route: "GET /low/:id", where: "a.js:4" }
+	]
+	const results = [
+		{ route: "GET /leaky/:id", verdict: "CONFIRMED", reason: "another user got the owner's data" },
+		{ route: "GET /scoped/:id", verdict: "PROTECTED", reason: "the other user was refused" },
+		{ route: "GET /", probe: "CORS", verdict: "CONFIRMED", reason: "echoes the origin" }
+	]
+	const { confirmed, refuted, untested } = judgeFindings(findings, results)
+	assert.deepEqual(confirmed.map(c => [c.route, c.finding?.rule ?? null]), [["GET /leaky/:id", "BOLA"], ["GET /", null]])
+	assert.deepEqual(refuted.map(r => r.finding.route), ["GET /scoped/:id"])
+	assert.deepEqual(untested.map(u => u.finding.route), ["(app-wide)"], "LOW findings are not suspects")
+})
+
+test("routeguard check reports only what the app confirms", async () => {
+	const dir = mkdtempSync(path.join(os.tmpdir(), "routeguard-"))
+	try {
+		writeFileSync(path.join(dir, "openapi.json"), JSON.stringify({ security: [{ bearer: [] }], paths: { "/leaky/{id}": { get: {} }, "/scoped/{id}": { get: {} } } }))
+		writeFileSync(path.join(dir, "verify.json"), JSON.stringify({ ...config, discover: false }))
+		const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), "../bin/cli.js")
+		const { code, stdout } = await new Promise(resolve => execFile("node", [cli, "check", "--base-url", baseUrl, "--config", path.join(dir, "verify.json"), "--openapi", path.join(dir, "openapi.json"), "--json"], (err, out) => resolve({ code: err?.code ?? 0, stdout: out })))
+		const { confirmed } = JSON.parse(stdout)
+		assert.deepEqual(confirmed.filter(c => !c.probe).map(c => c.route), ["GET /leaky/:id"])
+		assert.equal(code, 2, "exit 2 when a bug is confirmed")
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
+test("a form page any visitor opens is confirmed, one that redirects everyone to the login page is protected", async () => {
+	const pages = [route("GET", "/{lang}/config/open/edit", false), route("GET", "/{lang}/config/locked/edit", false)]
+	const results = await verify({
+		routes: pages,
+		findings: pages.map(r => ({ rule: "BFLA", route: `${r.method} ${r.path}` })),
+		baseUrl,
+		config: { ...config, params: { lang: "en" }, discover: false }
+	})
+	const by = Object.fromEntries(results.filter(r => !r.probe).map(r => [r.route, r]))
+	assert.equal(by["GET /{lang}/config/open/edit"].verdict, "CONFIRMED", "{lang} picks no record, and the CSRF token is not data")
+	assert.equal(by["GET /{lang}/config/locked/edit"].verdict, "PROTECTED", "302 to /user/login counts as a refusal")
+	assert.equal(by["GET /{lang}/config/locked/edit"].status.other, 401)
 })

@@ -141,6 +141,12 @@ test("flask: app.run(debug=True) only when the file is started by hand", async (
 	assert.equal(findings.find(f => f.rule === "ERROR_LEAK").severity, "LOW", "under __main__, and no Dockerfile starts it")
 })
 
+test("django: i18n_patterns and include((module, app_name)) keep their prefixes", async () => {
+	const { byRoute, has } = await scan("i18n")
+	assert.ok(byRoute.has("POST /{lang}/config/gym-config/edit"), "/{lang}/ from i18n_patterns, config/ from the tuple include")
+	assert.ok(has("BFLA", "POST /{lang}/config/gym-config/edit"))
+})
+
 test("a directory with no Python files maps no Python routes", async () => {
 	assert.equal((await mapPyRoutes(new URL("./fixtures/app", import.meta.url).pathname)).length, 0)
 })
