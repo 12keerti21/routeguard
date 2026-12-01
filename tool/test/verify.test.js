@@ -312,3 +312,43 @@ test("a form page any visitor opens is confirmed, one that redirects everyone to
 	assert.equal(by["GET /{lang}/config/locked/edit"].verdict, "PROTECTED", "302 to /user/login counts as a refusal")
 	assert.equal(by["GET /{lang}/config/locked/edit"].status.other, 401)
 })
+
+// Homebox's shapes: a delete scoped to the caller's group that answers 204 either way, and a web app
+// that serves its index page for every unknown path
+test("a write is judged by what it did, and a catch-all page is not a route", async () => {
+	const notes = {}
+	const server = http.createServer((req, res) => {
+		const user = TOKENS[req.headers.authorization]
+		const send = (status, body, type = "application/json") => {
+			res.writeHead(status, { "content-type": type })
+			res.end(typeof body === "string" ? body : JSON.stringify(body))
+		}
+		const [, kind, id] = req.url.split("/")
+		if (kind === "scoped" || kind === "leaky") {
+			if (!user) return send(401, {})
+			const note = notes[`${kind}/${id}`]
+			if (req.method === "GET") return note && note.owner === user ? send(200, note) : send(404, {})
+			if (req.method === "DELETE") {
+				if (kind === "leaky" || note?.owner === user) delete notes[`${kind}/${id}`]
+				return send(204, "")
+			}
+		}
+		send(200, "<!DOCTYPE html><html><body>app</body></html>", "text/html")
+	})
+	after(() => server.close())
+	await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
+	notes["scoped/1"] = { id: 1, owner: "a", text: "a's note" }
+	notes["leaky/1"] = { id: 1, owner: "a", text: "a's note" }
+	const routes = [route("GET", "/scoped/:id"), route("DELETE", "/scoped/:id"), route("GET", "/leaky/:id"), route("DELETE", "/leaky/:id"), route("GET", "/debug/pprof", false)]
+	const results = await verify({
+		routes,
+		findings: [{ rule: "BFLA", route: "GET /debug/pprof" }],
+		baseUrl: `http://127.0.0.1:${server.address().port}`,
+		config: { users: { owner: { headers: { authorization: "Bearer token-a" } }, other: { headers: { authorization: "Bearer token-b" } } }, params: { id: "1" }, discover: false },
+		allowWrites: true
+	})
+	const by = Object.fromEntries(results.filter(r => !r.probe).map(r => [r.route, r]))
+	assert.equal(by["DELETE /scoped/:id"].verdict, "PROTECTED", "204, but the owner's note is still there")
+	assert.equal(by["DELETE /leaky/:id"].verdict, "CONFIRMED", "204, and the owner's note is gone")
+	assert.notEqual(by["GET /debug/pprof"].verdict, "CONFIRMED", "the same index page any unknown path gets")
+})
