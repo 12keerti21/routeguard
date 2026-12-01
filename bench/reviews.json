@@ -1461,6 +1461,22 @@
 		"MEDIUM RATE_LIMIT POST /{organizer}/{event}/auth": {
 			"label": "fp",
 			"why": "Takes a Django session key handed off from a parent session, not a password or code (src/pretix/presale/views/event.py:566-583)."
+		},
+		"HIGH DATA_EXPOSURE POST /{organizer}/{event}/resend": {
+			"label": "fp",
+			"why": "The order links go by email to the address on the orders, rate-limited to one resend a day (src/pretix/presale/views/user.py:64); nothing is returned to the caller."
+		},
+		"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/cart/voucher": {
+			"label": "tp",
+			"why": "No limiter or captcha on voucher application, so codes can be tried by script (src/pretix/presale/views/cart.py:449-460); default codes are long and random, so the practical risk is codes an organiser chose by hand."
+		},
+		"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/w/{cart_namespace}/cart/voucher": {
+			"label": "tp",
+			"why": "No limiter or captcha on voucher application, so codes can be tried by script (src/pretix/presale/views/cart.py:449-460); default codes are long and random, so the practical risk is codes an organiser chose by hand."
+		},
+		"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/{cart_namespace}/cart/voucher": {
+			"label": "tp",
+			"why": "No limiter or captcha on voucher application, so codes can be tried by script (src/pretix/presale/views/cart.py:449-460); default codes are long and random, so the practical risk is codes an organiser chose by hand."
 		}
 	},
 	"scan2/spiral-project_ihatemoney": {

@@ -40,8 +40,6 @@
 			"MEDIUM BOLA GET /-/ownername.png/{username}": "fp",
 			"MEDIUM BOLA GET /<prefix>/_apis/pipelines/workflows/{run_id}/artifacts/{artifact_hash}/download_url": "fp",
 			"MEDIUM BOLA GET /<prefix>/_apis/pipelines/workflows/{run_id}/artifacts/{artifact_id}/download": "fp",
-			"MEDIUM BOLA GET /api/packages/-/terraform/modules/{username}/{name}/{provider}/{version}/archive": "unreviewed",
-			"MEDIUM BOLA GET /api/v1/repos/{username}/{reponame}/actions/artifacts/{artifact_id}/zip/raw": "fp",
 			"MEDIUM RATE_LIMIT POST /api/internal/repo/{username}/{reponame}/info/lfs/locks/verify": "fp",
 			"MEDIUM RATE_LIMIT POST /api/internal/repo/{username}/{reponame}/info/lfs/verify": "fp",
 			"MEDIUM RATE_LIMIT POST /user/forgot_password": "tp",
@@ -101,11 +99,7 @@
 	},
 	"go/usememos_memos": {
 		"routes": 103,
-		"findings": {
-			"HIGH BOLA ALL /file/attachments/{uid}": "unreviewed",
-			"HIGH BOLA ALL /file/attachments/{uid}/{filename}": "unreviewed",
-			"MEDIUM DATA_EXPOSURE GET /api/instance/profile": "unreviewed"
-		}
+		"findings": {}
 	},
 	"go/woodpecker-ci_woodpecker": {
 		"routes": 182,
@@ -209,7 +203,7 @@
 		}
 	},
 	"real/NodeBB": {
-		"routes": 104,
+		"routes": 100,
 		"findings": {
 			"MEDIUM ERROR_LEAK (app-wide)": "fp",
 			"MEDIUM NON_PROD_ROUTE GET /<prefix>/test": "fp",
@@ -233,7 +227,7 @@
 		}
 	},
 	"real/directus": {
-		"routes": 287,
+		"routes": 285,
 		"findings": {}
 	},
 	"real/etherpad-lite": {
@@ -256,7 +250,7 @@
 		"findings": {}
 	},
 	"real/habitica": {
-		"routes": 5,
+		"routes": 2,
 		"findings": {}
 	},
 	"real/hackathon-starter": {
@@ -336,13 +330,12 @@
 		"findings": {}
 	},
 	"scan/baserow_baserow": {
-		"routes": 808,
+		"routes": 556,
 		"findings": {
 			"MEDIUM RATE_LIMIT POST /preview/{builder_id}/user-sources/{user_source_id}/token-auth": "tp",
 			"MEDIUM RATE_LIMIT POST /public/{slug}/auth": "tp",
 			"MEDIUM RATE_LIMIT POST /reset-password": "tp",
 			"MEDIUM RATE_LIMIT POST /token-verify": "fp",
-			"MEDIUM RATE_LIMIT POST /two-factor-auth/verify": "unreviewed",
 			"MEDIUM RATE_LIMIT POST /user-source/{user_source_id}/token-auth": "tp",
 			"MEDIUM RATE_LIMIT POST /verify-email": "fp",
 			"MEDIUM RATE_LIMIT POST /views/{slug}/public/auth": "tp"
@@ -355,13 +348,11 @@
 			"MEDIUM BFLA POST /api/web/user/settings/tokens": "fp",
 			"MEDIUM BOLA DELETE /api/web/{owner}/{repo}/editor/uploads/{uuid}": "tp",
 			"MEDIUM BOLA GET /api/v1/repos/{username}/{reponame}/editorconfig/{filename}": "fp",
-			"MEDIUM BOLA GET /api/v1/repos/{username}/{reponame}/milestones/{id}": "fp",
-			"MEDIUM BOLA GET /api/v1/users/{username}/following/{target}": "fp",
 			"MEDIUM RATE_LIMIT POST /api/web/user/mfa": "tp"
 		}
 	},
 	"scan/makeplane_plane": {
-		"routes": 713,
+		"routes": 712,
 		"findings": {
 			"MEDIUM RATE_LIMIT POST /auth/reset-password/{uidb64}/{token}": "tp",
 			"MEDIUM RATE_LIMIT POST /auth/spaces/reset-password/{uidb64}/{token}": "tp",
@@ -432,8 +423,6 @@
 	"scan2/growthbook_growthbook": {
 		"routes": 657,
 		"findings": {
-			"MEDIUM BFLA POST /decision-criteria": "fp",
-			"MEDIUM BFLA POST /metrics": "fp",
 			"MEDIUM DATA_EXPOSURE GET /orphaned-users": "fp",
 			"MEDIUM MASS_ASSIGNMENT POST /": "fp",
 			"MEDIUM MASS_ASSIGNMENT POST /webhook-secrets": "fp",
@@ -448,7 +437,7 @@
 		}
 	},
 	"scan2/hoppscotch_hoppscotch": {
-		"routes": 47,
+		"routes": 40,
 		"findings": {}
 	},
 	"scan2/immich-app_immich": {
@@ -467,7 +456,7 @@
 		}
 	},
 	"scan2/nocodb_nocodb": {
-		"routes": 564,
+		"routes": 548,
 		"findings": {
 			"MEDIUM BFLA POST /api/v2/public/abuse-reports": "fp",
 			"MEDIUM BOLA GET /dl/:param1([a-zA-Z0-9_-]+)/:param2([a-zA-Z0-9_-]+)/:filename(*)": "fp",
@@ -479,11 +468,11 @@
 	"scan2/pretix_pretix": {
 		"routes": 1110,
 		"findings": {
-			"HIGH DATA_EXPOSURE POST /{organizer}/{event}/resend": "unreviewed",
+			"HIGH DATA_EXPOSURE POST /{organizer}/{event}/resend": "fp",
 			"MEDIUM BOLA GET /forgot/recover": "fp",
-			"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/cart/voucher": "unreviewed",
-			"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/w/{cart_namespace}/cart/voucher": "unreviewed",
-			"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/{cart_namespace}/cart/voucher": "unreviewed",
+			"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/cart/voucher": "tp",
+			"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/w/{cart_namespace}/cart/voucher": "tp",
+			"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/{cart_namespace}/cart/voucher": "tp",
 			"MEDIUM JWT (app-wide)": "fp",
 			"MEDIUM RATE_LIMIT POST /{organizer}/{event}/auth": "fp"
 		}

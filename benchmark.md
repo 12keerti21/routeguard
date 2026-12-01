@@ -339,10 +339,11 @@ benchmark (`node bench/run.js`) rescans them on every change and fails if a true
 | | True | False | Precision |
 |---|---|---|---|
 | First review | 128 | 277 | 31.6% |
-| After the fixes below | 126 | 114 | 52.5% |
+| After the fixes below | 129 | 110 | 54.0% |
 
 Two of the 128 were relabelled false for consistency: a passkey login (as Gitea's passkey login
-already was) and a profiler registered only in debug mode (as Mattermost's already was).
+already was) and a profiler registered only in debug mode (as Mattermost's already was). Three
+voucher routes in pretix, found after the first review, were added as true.
 
 What the false findings had in common, and what changed:
 
@@ -355,6 +356,12 @@ What the false findings had in common, and what changed:
 - **Words that only look risky.** A sort `order`, a `verify` that checks an LFS object, a passkey
   login, `system` as an adjective (`/agents/system/:id`), a "send a test" feature, client config and
   static files under `/admin`, and reads under `/public/` or `/anchor/`.
+- **Checks one or two calls down.** A service that calls `canCreateMetric()`, a Go check handed the
+  request (`checkAttachmentPermission(ctx, r, attachment)`), an inline middleware that calls
+  `reqPackageAccess`, and a lookup limited to the parent the middleware loaded
+  (`GetByRepoID(c.Repo.Repository.ID, id)`).
+- **Calls that are not routes.** `$registry.get("application", name)`, Mongoose hooks and frontend
+  client calls with an options object.
 - **Copies that check inside the handler.** A second copy of a route with less middleware whose
   handler validates the session or membership itself.
 
