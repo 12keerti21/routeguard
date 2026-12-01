@@ -386,3 +386,21 @@ attachments (filename, size) and post a comment on it; `verify` reported those a
 advisory covers them. The current release (26.11.3) refuses all of them, so they were closed later.
 Setup: three accounts through the public sign-up (the first becomes the host and is not used),
 personal access tokens for Alice and Bob, and the record names in the config's `routes`.
+
+## 11. Confirmed live: wger, with `routeguard check`
+
+GHSA-xppv-4jrx-qf8m: wger's gym-config edit view set `permission_required` without the mixin that
+enforces it. The static scan flags it (section 8). `routeguard check` against the Docker images,
+with the built-in admin as the owner and an ordinary account as the other user, gave:
+
+| Request | wger 2.4 | wger 2.5 (fixed) |
+|---|---|---|
+| `GET /en/config/gym-config/edit` | CONFIRMED: owner, ordinary user and anonymous all 200 | REFUTED: all redirected to the login page |
+| Ordinary user submits the form (with its CSRF token, by hand) | 302, and the instance's default gym changed | 403, nothing changed |
+
+Getting there took three fixes, each now tested: Django `include(("app.urls", "name"))` and
+`i18n_patterns(...)` keep their prefixes (the route is `/{lang}/config/gym-config/edit`, not
+`/gym-config/edit`); `{lang}` is not a record id; and a page that differs only by its CSRF token is
+the same page, while a redirect to the login page is a refusal.
+
+Three apps are now confirmed live: Gitea (section 8), memos (section 10) and wger.

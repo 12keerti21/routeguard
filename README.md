@@ -106,6 +106,19 @@ Correct anything it got wrong in `.routeguard.json` at the project root (or pass
 - `capabilityParams`: URL parameters that are unguessable keys, such as share links.
 - `ignorePaths`: files to leave out, such as a frontend's API client.
 
+### A final verdict: `check`
+
+Static findings are suspects. `check` runs the scan, replays it against a running test copy as two
+users, and reports in three groups: **confirmed bugs** (the app let in someone it should not have),
+**refuted** findings (the app refused them), and findings it **could not test**, with what would test
+them. It exits 2 only when a bug is confirmed, so a pipeline can fail on proof rather than suspicion.
+
+```bash
+npx routeguard-cli check ./my-api --base-url http://localhost:3000 --config verify.json --allow-writes
+```
+
+It takes the same config and options as `verify`, below.
+
 ### Confirm findings against a running app
 
 Static analysis says where a check *looks* missing. `verify` proves it: it replays routes against a
