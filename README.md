@@ -32,15 +32,19 @@ CONFIRMED BUGS (1)
 ```
 
 Why the split: on 73 open-source apps the scan was tuned on, 70% of its findings were real; on five
-apps it had never seen, access-control suspects were mostly false, while the code facts held. The
-running app does not have that problem. See [benchmark.md](https://github.com/12keerti21/routeguard/blob/main/benchmark.md).
+apps it had never seen, 2 of 44 were, and even its code facts were right only 2 times in 5. Against
+running copies of seven apps, `check` confirmed the known bugs and made no false confirmations on the
+latest runs. See [benchmark.md](https://github.com/12keerti21/routeguard/blob/main/benchmark.md).
 `--all` still lists every suspect as a finding.
 
 ## Why
 
 Tools like Semgrep and Bearer are good at injection and secrets. Authorisation bugs are different:
-the code looks fine line by line, and the flaw is a check that is *missing*. On a deliberately
-vulnerable API, Semgrep found 1 of 9 bugs, Bearer found none and routeguard found 6 ([benchmark](https://github.com/12keerti21/routeguard/blob/main/benchmark.md)).
+the code looks fine line by line, and the flaw is a check that is *missing*. On VAmPI, a deliberately
+vulnerable API with 9 documented bugs, Semgrep found 1 and Bearer none; routeguard's scan flags 6
+(`--all`), and `routeguard check` against a running copy confirms 3 of them (the book BOLA, the debug
+endpoint that returns passwords, the unlimited login) plus two weaknesses the list does not count
+([benchmark](https://github.com/12keerti21/routeguard/blob/main/benchmark.md)).
 
 ## What it checks
 
@@ -290,6 +294,9 @@ Leave out the rule name to silence every rule for that route.
 
 ## Limits
 
+- `check` needs a running test copy, two ordinary accounts and some data owned by one of them.
+- `check` confirms a write only when it can read the record back and see it changed; a password
+  change or any write with no read route is reported as inconclusive, even when it is a real bug.
 - Static analysis trusts what a check returns. If `canEdit()` itself has a logic bug, only `verify` against a running app will show it.
 - Probes only see what the sampled routes return: a clean result means none of those leaked, not that no route does.
 - Static analysis cannot know an id is unguessable. Capability links need a `routeguard-ignore` comment.
@@ -299,9 +306,14 @@ Leave out the rule name to silence every rule for that route.
 
 ## Results
 
-Tested on deliberately vulnerable APIs, 18 open-source Express apps (about 1,950 routes), 14 Go apps
-(about 3,150 routes) and 14 Python apps (about 2,080 routes). See
-[benchmark.md](https://github.com/12keerti21/routeguard/blob/main/benchmark.md).
+- **Scan:** every finding on 73 pinned open-source apps (JavaScript, Go, Python) reviewed by hand:
+  70.5% true. On five apps it had never seen: 2 of 44 true.
+- **Published advisories:** 9 of 20 found by the scan.
+- **Live (`check`):** Gitea, memos and wger advisories confirmed on the vulnerable version and refused
+  on the fixed one; LNbits, WriteFreely, Homebox and Tandoor checked with two accounts each, with no
+  false confirmations on the latest runs.
+
+Details, with every label and its reason: [benchmark.md](https://github.com/12keerti21/routeguard/blob/main/benchmark.md).
 
 ## Development
 
