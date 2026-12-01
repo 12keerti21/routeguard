@@ -136,6 +136,11 @@ test("django: permission_required with nothing in the view's classes to enforce 
 	assert.equal(unenforced("POST /config/django"), undefined, "PermissionRequiredMixin")
 })
 
+test("flask: app.run(debug=True) only when the file is started by hand", async () => {
+	const { findings } = await scan("runners")
+	assert.equal(findings.find(f => f.rule === "ERROR_LEAK").severity, "LOW", "under __main__, and no Dockerfile starts it")
+})
+
 test("a directory with no Python files maps no Python routes", async () => {
 	assert.equal((await mapPyRoutes(new URL("./fixtures/app", import.meta.url).pathname)).length, 0)
 })

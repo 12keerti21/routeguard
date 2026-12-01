@@ -151,3 +151,8 @@ test("grpc-gateway: routes from the proto's http options, the auth interceptor a
 	assert.ok(has("BOLA", "DELETE /api/v1/notes/:name"), "request.GetName() reaches the driver unscoped")
 	assert.ok(!has("BOLA", "PATCH /api/v1/notes/:name"), "CreatorID: &user.ID from fetchCurrentUser")
 })
+
+test("a profiler registered only after an early return on a setting", async () => {
+	const { byRoute } = await scan("gated")
+	assert.match(byRoute.get("ALL /debug/pprof/profile").conditional ?? "", /MetricsSettings\.Enable/, "if !*p.cfg.MetricsSettings.Enable { return nil } in the caller")
+})

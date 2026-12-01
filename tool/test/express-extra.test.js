@@ -7,6 +7,8 @@ import { bola } from "../src/rules/bola.js"
 import { bfla } from "../src/rules/bfla.js"
 import { misconfig } from "../src/rules/misconfig.js"
 import { userListing } from "../src/rules/userListing.js"
+import { rateLimit } from "../src/rules/rateLimit.js"
+import { businessFlow } from "../src/rules/businessFlow.js"
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures/express-extra")
 const routes = mapRoutes(root)
@@ -68,7 +70,7 @@ test("handlers behind wrapController(raw), super-admin checks and a request cont
 test("operator words on a record, behind a login or on a public read are not HIGH", () => {
 	assert.equal(find("BFLA", "GET /feature/:id/log").severity, "LOW", "the log of one record")
 	assert.equal(find("BFLA", "POST /projects/:id/config").severity, "LOW")
-	assert.equal(find("BFLA", "GET /public/config").severity, "MEDIUM", "settings a client reads before signing in")
+	assert.equal(find("BFLA", "GET /public/config").severity, "LOW", "settings a client reads before signing in")
 	assert.equal(find("BFLA", "POST /admin/maintenance/login"), undefined, "signing in to the operator area")
 	assert.equal(find("BFLA", "GET /system/liveness"), undefined, "a liveness probe")
 })
@@ -151,4 +153,22 @@ test("fastify: route(), hooks in route options and on the plugin, and an options
 	assert.equal(bola(at("GET /notes/:id")), null)
 	assert.ok(bola(at("DELETE /notes/:id")))
 	assert.ok(bola(at("GET /drafts/:id")))
+})
+
+test("a controller's @Middleware() check runs before its routes", () => {
+	assert.equal(found("BOLA", "GET /rest/workflow-stats/:id/counts"), undefined, "hasWorkflowAccess loads the workflow for req.user first")
+})
+
+test("words that only look risky: sort order, LFS verify, passkeys, public reads, config reads", () => {
+	const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures/fastify")
+	const routes = mapRoutes(dir)
+	const at = key => routes.find(r => `${r.method} ${r.path}` === key)
+	assert.equal(at("GET /system/settings").role, true, "config: { permissions: [\"manage:system\"] }")
+	assert.equal(businessFlow(at("POST /views/:id/order")), null, "the order of views in a list")
+	assert.ok(businessFlow(at("POST /shop/orders")), "an order in a shop")
+	assert.equal(rateLimit(at("POST /repo/info/lfs/objects/basic/verify")), null, "verifies an object, takes no code")
+	assert.equal(rateLimit(at("POST /passkey/login")), null, "a signed challenge, nothing to guess")
+	assert.ok(rateLimit(at("POST /auth/verify")), "a code check")
+	assert.equal(bola(at("GET /public/files/:id")), null, "public by its path")
+	assert.equal(bfla(at("GET /api/config")).severity, "LOW", "settings a client reads")
 })

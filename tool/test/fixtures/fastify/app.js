@@ -30,3 +30,15 @@ async function admin(server) {
 fastify.register(notes)
 fastify.register(admin)
 fastify.listen({ port: 3000 })
+
+async function misc(server) {
+	server.get("/system/settings", { config: { permissions: ["manage:system"] } }, async () => ({}))
+	server.post("/views/:id/order", { onRequest: [server.authenticate] }, async () => ({}))
+	server.post("/shop/orders", { onRequest: [server.authenticate] }, async req => Note.create(req.body))
+	server.post("/repo/info/lfs/objects/basic/verify", async () => ({}))
+	server.post("/passkey/login", async () => ({}))
+	server.post("/auth/verify", async () => ({}))
+	server.get("/public/files/:id", { onRequest: [server.authenticate] }, async req => Note.findById(req.params.id))
+	server.get("/api/config", async () => ({}))
+}
+fastify.register(misc)
