@@ -518,7 +518,13 @@ export async function mapGoRoutes(root) {
 	function middlewareName(expr, local, info) {
 		let name = exprName(expr)
 		if (expr?.type === "func_literal") {
-			const hint = bodyHint(expr.text)
+			// func(ctx) { if !HasValidArchiveSignature(ctx) { reqPackageAccess(perm.AccessModeRead)(ctx) } }
+			const called = []
+			walk(expr, n => {
+				if (n.type === "call_expression") called.push(calleeName(n))
+			})
+			const byCalls = classifyGo(called.filter(Boolean))
+			const hint = bodyHint(expr.text) ?? (byCalls.role ? "checksRole" : byCalls.auth ? "checksAuth" : null)
 			if (hint) learnKeys(expr.text)
 			return hint ?? "inline"
 		}

@@ -68,7 +68,8 @@ export function dbCalls(fn, pattern) {
 }
 
 // helpers that turn the request into the caller: authenticatedUsers.from(req), jwtFrom(req), getUser(req)
-const IDENTITY_FN = /user|auth|jwt|token|session|identity|principal|caller/i
+// getContextFromReq(req): a request context carries the caller and their organisation
+const IDENTITY_FN = /user|auth|jwt|token|session|identity|principal|caller|context|workspace|tenant|organi[sz]ation/i
 
 function boundNames(id) {
 	if (id.type === "Identifier") return [id.name]

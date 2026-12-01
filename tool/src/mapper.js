@@ -525,7 +525,8 @@ function scanFile(file) {
 			return
 		}
 		// fastify.get("/x", { preHandler: [auth] }, handler)
-		if (METHODS.has(method) && rest.length > 1 && rest[0].type === "ObjectExpression" && fastifyPath(first) !== null) {
+		// client.post(url, { type }, { headers }) in a frontend service is a request, not a route
+		if (METHODS.has(method) && rest.length > 1 && rest[0].type === "ObjectExpression" && handlerLike(rest.at(-1)) && !consumed.has(node) && fastifyPath(first) !== null) {
 			result.routes.push(routeEntry(owner, method, fastifyPath(first), [...fastifyHooks(rest[0]), ...rest.slice(1)], line))
 			return
 		}
@@ -533,6 +534,8 @@ function scanFile(file) {
 		if (consumed.has(node) && !isFunctionNode(unwrapHandler(node.arguments.at(-1))) && !/router|^app$|server/i.test(nameOf(chainRootNode(node.callee.object)) ?? "")) return
 		if (routePath !== null && rest.length > 0) {
 			if (!handlerLike(rest.at(-1))) return
+			// $registry.get("application", name), cache.get("users", id): a lookup by key, not a path
+			if (!/^([/*]|$)/.test(routePath) && !ROUTER_OWNER.test(owner ?? "")) return
 			result.routes.push(routeEntry(owner, method, routePath, rest, line))
 			return
 		}

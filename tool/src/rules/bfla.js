@@ -1,4 +1,5 @@
-import { DB_CALL, DB_WRITE, checksBodyCredential, dbCalls, hasRole, readsIdentity, whereOf } from "./handler.js"
+import { walk, isCallNode } from "../mapper.js"
+import { DB_CALL, DB_WRITE, calleeName, checksBodyCredential, dbCalls, hasRole, readsIdentity, whereOf } from "./handler.js"
 
 // res.sendFile(adminIndex): the admin page itself is public, its actions need the check
 const PAGE_ONLY = /^(sendFile|render|redirect|download|readFile|createReadStream)$/
@@ -32,6 +33,23 @@ function sensitiveSeverity(route, sensitive) {
 	if (route.method === "GET" && (WEAK.test(sensitive[2]) || (route.auth && /^system$/i.test(sensitive[2])))) return "LOW"
 	if (route.auth && WEAK.test(sensitive[2])) return "MEDIUM"
 	return "HIGH"
+}
+
+// a permission check in what the handler calls, two calls down: canCreate…, permissions.…, authorize(…)
+const RIGHT_CHECK = /^(can[A-Z]\w*|has(Permission|Role|Scope|Access)\w*|check(Permission|Access|Role|Scope)\w*|assert(Can|Permission|Access)\w*|authori[sz]e\w*|require(Permission|Role|Admin|Scope)\w*|ensure(Permission|Role|Can|Admin)\w*)$/
+function checksRightBelow(route, fn, file, depth = 0, seen = new Set()) {
+	if (!fn?.body || depth > 2 || seen.has(fn)) return false
+	seen.add(fn)
+	let found = false
+	walk(fn.body, n => {
+		if (found || !isCallNode(n)) return
+		if (RIGHT_CHECK.test(calleeName(n) ?? "")) found = true
+		else {
+			const target = route.resolve?.(file, n.callee)
+			if (target && checksRightBelow(route, target.fn, target.file, depth + 1, seen)) found = true
+		}
+	})
+	return found
 }
 
 // API5: a function meant for privileged users is reachable by anyone signed in, or by anyone
@@ -68,6 +86,8 @@ export function bfla(route) {
 	if (writes.length === 0 || readsIdentity(route.fn, route) || checksBodyCredential(route.fn)) return null
 	// security.appendUserId() puts the caller's id in the body the record is built from
 	if (route.middleware.some(m => /(append|set|attach|inject|add)_?user/i.test(m))) return null
+	// insertMetric(…) → context.permissions.canCreateMetric(): the service checks the right
+	if (checksRightBelow(route, route.fn, route.fnPath)) return null
 
 	return {
 		rule: "BFLA",

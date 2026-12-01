@@ -22,8 +22,11 @@ function handlerText(route) {
 export function userListing(route) {
 	// /scim/v2/Users: a provisioning API, reached with the identity provider's bearer token
 	if (route.auth || route.method !== "GET" || /[:{]/.test(route.path) || /scim|\/v2\/Users$/i.test(route.path)) return null
-	const match = handlerText(route).match(LIST_USERS)
+	const text = handlerText(route)
+	const match = text.match(LIST_USERS)
 	if (!match) return null
+	// ListUsers(ctx, &FindUser{Limit: &limitOne}): asks whether any user exists, returns none
+	if (/limitOne|Limit:\s*&?1\b|\.Limit\(1\)|limit\s*=\s*1\b|\[:1\]/.test(text.slice(match.index, match.index + 200))) return null
 	return {
 		rule: "DATA_EXPOSURE",
 		owasp: "API3:2023 Broken Object Property Level Authorization",

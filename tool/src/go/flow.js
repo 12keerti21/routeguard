@@ -155,15 +155,23 @@ export function traceGo(route) {
 			const hasId = has(top, "id")
 			const hasRecord = has(top, "record")
 			const hasCaller = has(top, "caller")
-			if (CHECK_FN.test(name) && (hasId || hasRecord) && hasCaller) result.guarded = true
+			// checkAttachmentPermission(ctx, r, attachment): the check reads the caller from the request it is given
+			const passesRequest = args(n).some(a => a.type === "identifier" && state.carriers.has(a.text))
+			if (CHECK_FN.test(name) && (hasId || hasRecord) && (hasCaller || passesRequest)) result.guarded = true
 			// GetSpaceMembership(ctx, &Find{SpaceID: space.ID, UserID: user.ID}): the record looked up together with the caller
 			if (hasRecord && hasCaller && (RECORD_SERVICE.test(name) || DB_CALL.test(name))) result.guarded = true
 			if (CALLER_ACTION.test(name) && hasCaller && !isIdentity(n)) result.callerAction = true
 			if (/^(Create|Insert|InsertOne|Save|SaveOne|CreateInBatches)$|^(Create|Insert|Add)[A-Z]/.test(name)) result.creates = true
 			if (!hasId) return
 			const sqlScoped = args(top).some(a => OWNER_SQL.test(stringValue(a) ?? "")) && hasCaller
+			// GetMilestoneByRepoID(c.Repo.Repository.ID, id): limited to the parent the route's middleware loaded and checked
+			let parentScoped = false
+			walk(top, a => {
+				if (parentScoped || a.type !== "selector_expression") return
+				if (state.carriers.has(rootName(a)) && (a.text.match(/\./g) ?? []).length >= 2 && !IDENTITY_FIELD.test(field(a, "field").text) && /\.(ID|Id)$/.test(a.text)) parentScoped = true
+			})
 			if (DB_CALL.test(name) && n === top && !(depth < DEPTH && ctx.resolveTyped(n, local, file).length)) {
-				result.sinks.push({ method: name, line: lineOf(n), file, chain, scoped: hasCaller || sqlScoped })
+				result.sinks.push({ method: name, line: lineOf(n), file, chain, scoped: hasCaller || sqlScoped || parentScoped })
 				// db.First(&order, id): order now holds the record
 				for (const a of args(n)) if (a.type === "unary_expression") state.record.add(a.namedChildren[0].text)
 				return
@@ -173,7 +181,7 @@ export function traceGo(route) {
 			if (LOG_CALL.test(name) || /^(log|logger|logging|slog|zap|logrus|errors|fmt)$/i.test(objectRoot ?? "")) return
 			// s.driver.ListMemos(ctx, find): the storage layer behind it builds SQL the id is lost in, so stop here
 			if (RECORD_SERVICE.test(name) && /(^|\.)(driver|db|database|storage|dao|queries)$/i.test(calleeObject(n)?.text ?? "")) {
-				result.sinks.push({ method: name, line: lineOf(n), file, chain, scoped: hasCaller || sqlScoped })
+				result.sinks.push({ method: name, line: lineOf(n), file, chain, scoped: hasCaller || sqlScoped || parentScoped })
 				return
 			}
 			// a function of our own: follow the id into it
@@ -186,7 +194,9 @@ export function traceGo(route) {
 					a.forEach((arg, i) => {
 						const p = ps[i]
 						if (!p?.name) return
-						if (has(arg, "caller")) next.caller.add(p.name)
+						// the checked parent's id scopes the query inside like the caller would
+						const parentArg = arg.type === "selector_expression" && state.carriers.has(rootName(arg)) && (arg.text.match(/\./g) ?? []).length >= 2 && !IDENTITY_FIELD.test(field(arg, "field").text) && /\.(ID|Id)$/.test(arg.text)
+						if (has(arg, "caller") || parentArg) next.caller.add(p.name)
 						else if (has(arg, "id")) next.id.add(p.name)
 						else if (has(arg, "record")) next.record.add(p.name)
 						if (CARRIER_TYPE.test(p.type) && arg.type === "identifier" && (state.carriers.has(arg.text) || /^(ctx|c|r|req|context)$/.test(arg.text))) next.carriers.add(p.name)
@@ -207,7 +217,7 @@ export function traceGo(route) {
 				// s.driver.ListMemos(ctx, find): a storage layer takes ctx for cancellation, not for the caller
 				const storage = /(^|\.)(driver|db|database|store|storage|repo\w*|dao|queries|q|tx)$/i.test(calleeObject(n)?.text ?? "")
 				if (passesCarrier && !hasCaller && !storage) result.unknown = true
-				else result.sinks.push({ method: name, line: lineOf(n), file, chain, scoped: hasCaller || sqlScoped })
+				else result.sinks.push({ method: name, line: lineOf(n), file, chain, scoped: hasCaller || sqlScoped || parentScoped })
 			}
 		})
 		return result
