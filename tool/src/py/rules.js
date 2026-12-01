@@ -28,7 +28,7 @@ export function bolaPy(route) {
 	const params = route.path.match(/\{(\w+)\}/g)?.map(p => p.slice(1, -1)) ?? []
 	if (params.length && params.every(p => SECRET_PARAM.test(p))) return null
 	// reads under /public/, /anchor/, avatars and badges are for anyone; writes there still need a check
-	if (["GET", "HEAD"].includes(route.method) && /\/(public|shared?|anchor|avatars?|badges?|static|assets|js|stylesheets|css)(\/|$)/i.test(route.path)) return null
+	if (["GET", "HEAD"].includes(route.method) && /\/(public|shared?|anchor|avatars?|badges?|static|assets|js|stylesheets|css)(\/|$)|\.(png|jpe?g|gif|svg|ico|webp)(\/|$)/i.test(route.path)) return null
 	// /badge/{badge_key}/{signature}: an unguessable key or signature in a public link is its credential
 	if (!route.auth && params.some(p => /(^|_)(key|signature|hmac|secret|nonce|token)$/i.test(p))) return null
 	if (!params.some(p => RECORD_PARAM.test(p)) && !bodyIds.length) return null

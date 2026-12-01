@@ -27,7 +27,7 @@ const CURRENT_FN = /(current|authed|authenticated|signed_?in|logged_?in)_?\w*?(u
 export const IDENTITY_FIELD = /^(Doer|User|CurrentUser|Session|Claims|Principal|Viewer|AuthUser|SignedUser|Actor|ContextUser|AuthedUser|LoggedUser|UserID|UserId)$/
 // handler parameters that carry the request, and so the caller
 export const CARRIER_TYPE = /Context|Ctx|http\.Request|context\.Context/
-const CHECK_FN = /can|authori[sz]|check|ensure|verify|assert|require|permit|allow|access|own|belong|member|guard|has[A-Z]/i
+const CHECK_FN = /can|authori[sz]|check|ensure|verify|validate|assert|require|permit|allow|access|own|belong|member|guard|has[A-Z]/i
 // an action the caller takes on a record they may read: follow a user, favourite an article
 const CALLER_ACTION = /^(create|save|insert|add|follow|unfollow|favou?rite|unfavou?rite|like|unlike|subscribe|unsubscribe|join|leave|vote|star|unstar|bookmark|react|pin|unpin|watch|unwatch|mark|remove|delete|unset|unlink|un[A-Z])/i
 const READ_SINK = /\[…\]$|^(First|Find|Take|Last|FindOne|FindByID|FindById|Get|GetContext|Select|SelectContext|Query\w*|Only|OnlyX|Scan|Raw|Count)$|^(Get|Find|Fetch|Load|Read|Lookup|Retrieve)[A-Z_]/
@@ -109,7 +109,8 @@ export function traceGo(route) {
 					const keyText = key ? stringValue(key, ctx.consts) ?? key.text : ""
 					return IDENTITY_KEY.test(keyText) || callerKeys.has(keyText) || callerKeys.has(key?.text)
 				}
-				return IDENTITY_FN.test(name) || CURRENT_FN.test(name)
+				// r.userFilter(), scopeToOwner(…): the repository limits the query to the caller
+				return IDENTITY_FN.test(name) || CURRENT_FN.test(name) || /^(user|owner|tenant|account|member|org)_?(filter|scope)\w*$/i.test(name)
 			}
 			if (n.type === "selector_expression" && IDENTITY_FIELD.test(field(n, "field").text)) {
 				const root = rootName(n)
@@ -158,6 +159,8 @@ export function traceGo(route) {
 			// checkAttachmentPermission(ctx, r, attachment): the check reads the caller from the request it is given
 			const passesRequest = args(n).some(a => a.type === "identifier" && state.carriers.has(a.text))
 			if (CHECK_FN.test(name) && (hasId || hasRecord) && (hasCaller || passesRequest)) result.guarded = true
+			// validateRunID(ctx): the check reads the URL's id from the request itself and ties it to the caller
+			if (CHECK_FN.test(name) && passesRequest && !hasId && readsParamInside(n, local, file)) result.guarded = true
 			// GetSpaceMembership(ctx, &Find{SpaceID: space.ID, UserID: user.ID}): the record looked up together with the caller
 			if (hasRecord && hasCaller && (RECORD_SERVICE.test(name) || DB_CALL.test(name))) result.guarded = true
 			if (CALLER_ACTION.test(name) && hasCaller && !isIdentity(n)) result.callerAction = true

@@ -324,9 +324,19 @@ function scanFile(file) {
 		aliases: new Map(),
 		// koaJwt({ passthrough: true }), expressjwt({ credentialsRequired: false }): a token is read, not required
 		optional: new Set(),
+		// export const MaintenanceRoute = () => applyDecorators(SetMetadata(…)) next to a CanActivate guard that reads it
+		guardDecorators: new Set(),
 		frameworks: new Set()
 	}
 	if (!ast) return result
+	const source = readFileSync(file, "utf8")
+	if (/implements\s+CanActivate|canActivate\s*\(/.test(source))
+		walk(ast, node => {
+			const fn = node.type === "VariableDeclarator" && node.id.type === "Identifier" ? node.init : node.type === "FunctionDeclaration" ? node : null
+			if (!fn || !isFunctionNode(fn)) return
+			const name = node.id?.name
+			if (name && /^[A-Z]/.test(name) && /SetMetadata\(/.test(source.slice(fn.start, fn.end))) result.guardDecorators.add(name)
+		})
 
 	// const api = Router().use(a).use(b): calls on that chain belong to "api", not to "Router()"
 	const chainOwners = new Map()
@@ -614,6 +624,8 @@ function decoratedRoutes(cls) {
 			const paths = pathArg?.type === "ArrayExpression" ? pathArg.elements.map(stringValue) : [stringValue(pathArg) ?? ""]
 			const middleware = [...classMiddleware, ...decoratorMiddleware(member.decorators)]
 			const open = classPublic || member.decorators.some(x => PUBLIC_DECORATOR.test(decoratorName(x)) || decoratorOption(x, "public"))
+			// @Authenticated({ public: true, setup: true }): open only until the first admin exists
+			if (member.decorators.some(x => decoratorOption(x, "setup"))) middleware.push("setupOnly")
 			for (const routePath of paths.filter(p => p !== null))
 				routes.push({
 					guards: classChecks,
@@ -1018,6 +1030,8 @@ export function mapRoutes(root) {
 		return optionalNames.get(m) ? `${m}(optional)` : m
 	})
 
+	const guardDecorators = new Set(scans.flatMap(s => [...s.guardDecorators]))
+
 	const routes = []
 	for (const scan of scans) {
 		for (const route of scan.routes) {
@@ -1051,6 +1065,15 @@ export function mapRoutes(root) {
 					line: route.line
 				}
 				const checks = new Map()
+				// @MaintenanceRoute(): the guard that reads its metadata decides; it is an operator's credential
+				for (const m of middleware) {
+					const bare = m.replace(/\(.*$/s, "")
+					if (guardDecorators.has(bare) && !PUBLIC_DECORATOR.test(bare)) {
+						checks.set(m, "role")
+						entry.auth = true
+						entry.role = true
+					}
+				}
 				const callerFields = new Set()
 				for (const m of middleware) {
 					const { verdict, fields } = behaviourOf(m)

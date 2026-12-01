@@ -171,6 +171,8 @@ export function tracePy(route, requestIds = []) {
 			if (CHECK_FN.test(topName) && (hasId || hasRecord) && hasCaller) result.guarded = true
 			// require_admin_or_owner(alert.user_id): the check reads the caller itself
 			if (CHECK_FN.test(topName) && (hasId || hasRecord) && /owner|access|perm|admin|member/i.test(topName)) result.guarded = true
+			// default_token_generator.check_token(user, token): the record is opened only with its own secret
+			if (/^(check_token|verify_token|compare_digest|check_password)$/.test(topName) && hasRecord) result.guarded = true
 			if (/check_object_permissions|has_object_permission/.test(topName)) result.guarded = true
 			// if not ProjectMember.objects.filter(member=request.user, project_id=pk).exists(): a membership check
 			if (topName === "exists" && hasId && hasCaller) result.guarded = true

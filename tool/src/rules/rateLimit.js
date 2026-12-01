@@ -7,7 +7,8 @@ const GUESSABLE = new Set(["login", "signin", "otp", "2fa", "mfa", "totp", "veri
 // and /reset-user-file is not a password
 const FLOW_VERB = /^(start|poll|complete|callback|refresh|begin|finish|init|link|unlink|revoke|status|o)$/
 // /verify-condition-single-rule verifies a rule, not a code
-const VERIFIED = /^(verify|email|otp|code|token|phone|account|mfa|2fa|totp|login|signin|user|signup|registration|reset|password|pin|device|identity|auth|mobile|sms)$/
+// verify-email and token-verify check a link or a signed token, not a short code
+const VERIFIED = /^(verify|otp|code|phone|account|mfa|2fa|totp|login|signin|user|signup|registration|reset|password|pin|device|identity|auth|mobile|sms)$/
 const guessable = segment => {
 	const w = words(segment)
 	if (w.includes("verify") && !w.some(x => x !== "verify" && GUESSABLE.has(x)) && !w.every(x => VERIFIED.test(x))) return false
@@ -28,7 +29,8 @@ const CODE_CHECK = { test: segment => words(segment).some(w => ["otp", "2fa", "m
 const LIMITER = /limit|throttle|slow.?down|brute|pace|lockout/i
 // throttling done in code: signInPace.check(...), recordFailedAttempt(user)
 const LIMITER_CALL = /rate.?limit|throttle|pace|lockout|attempts?|brute|penalt|cooldown|^consume$/i
-const DEPTH = 2
+// NodeBB: login → authenticate → logAttempt
+const DEPTH = 3
 
 function throttlesInCode(route, fn, file, depth = 0, seen = new Set()) {
 	if (!fn || depth > DEPTH || seen.has(fn)) return false
@@ -51,7 +53,16 @@ export function rateLimit(route) {
 	const segment = route.path.split("/").filter(s => s && !/^[:{]/.test(s)).at(-1) ?? ""
 	if (!guessable(segment)) return null
 	// /lfs/objects/basic/verify checks an object; a lone "verify" needs a sign-in, code or account around it
-	if (words(segment).every(w => w === "verify") && !/auth|log_?in|sign_?in|otp|mfa|2fa|totp|code|account|user|password|pin/i.test(route.path.split("/").slice(0, -1).join("/"))) return null
+	// /users/email/verify: an emailed link's token, not a code
+	const parts = route.path.split("/").filter(s => s && !/^[:{<]/.test(s))
+	if (words(segment).every(w => w === "verify") && /^e?-?mail$/i.test(parts.at(-2) ?? "")) return null
+	// path parameters do not count: {username} in /{username}/{repo}/info/lfs/verify names a repository owner
+	if (words(segment).every(w => w === "verify") && !/auth|log_?in|sign_?in|otp|mfa|2fa|totp|code|account|user|password|pin/i.test(route.path.split("/").slice(0, -1).filter(s => !/^[:{<]/.test(s)).join("/"))) return null
+	if (route.middleware.includes("setupOnly")) return null
+	// an admin's switch (@GlobalScope("user:enforceMfa")) is not a guessing target
+	if (route.role) return null
+	// a bare /reset resets a password only next to one: /auth/reset, /password/reset, not /demo-datasource/reset
+	if (segment.toLowerCase() === "reset" && !/auth|pass|pwd|account|user|login|credential/i.test(route.path.split("/").slice(0, -1).filter(s => !/^[:{<]/.test(s)).join("/"))) return null
 	// passkeys sign a challenge; one-time setup closes once an admin exists; e2e helpers are not in production
 	if (/passkey|webauthn|launchpad|admin[-_]?sign[-_]?up|register[-_]?admin|bootstrap|\/e2e\/|\/test\//i.test(route.path)) return null
 	// a limiter inside the handler: rate_limit("pwreset", …), limitAuthAttempts(…), rateLimits.consume(ip)

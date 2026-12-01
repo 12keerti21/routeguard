@@ -46,8 +46,11 @@ export function bola(route) {
 	const params = route.path.match(/[:{](\w+)/g)?.map(p => p.slice(1)) ?? []
 	if (params.length && params.every(p => SECRET_PARAM.test(p) || SHARE_PARAM.test(p))) return null
 	// reads under /public/, /anchor/, avatars and badges are for anyone; writes there still need a check
-	if (["GET", "HEAD"].includes(route.method) && /\/(public|shared?|anchor|avatars?|badges?|static|assets|js|stylesheets|css)(\/|$)/i.test(route.path)) return null
-	if (!params.some(p => RECORD_PARAM.test(p))) return null
+	if (["GET", "HEAD"].includes(route.method) && /\/(public|shared?|anchor|avatars?|badges?|static|assets|js|stylesheets|css)(\/|$)|\.(png|jpe?g|gif|svg|ico|webp)(\/|$)/i.test(route.path)) return null
+	// /editorconfig/{filename}, /download/:filename: a file inside something already authorised, not a record id
+	if (!params.some(p => RECORD_PARAM.test(p) && !/^(file_?name|path|filepath|file_?path)$/i.test(p))) return null
+	// GET /profiles/:username: a public profile page
+	if (["GET", "HEAD"].includes(route.method) && /\/profiles?\/[:{]\w+[}]?$/i.test(route.path)) return null
 
 	const { req } = handlerParams(route.fn)
 	const derived = paramDerivedNames(route.fn, req)
@@ -64,6 +67,9 @@ export function bola(route) {
 		if (before.scoped === true || (before.scoped === null && before.trusted)) return null
 	}
 	const at = trace.at
+	// credentialTypes.getByName(name), getCommunityNodeType(name), getRole(slug): a catalogue the app ships, not a user's record
+	if (route.method === "GET" && /\/(schemas?|node-types|[\w-]*types|templates|definitions)\/[:{]\w+[}]?$/i.test(route.path)) return null
+	if (route.method === "GET" && at && /(Types?|Schemas?|Roles?|Templates?|Definitions?|Catalog\w*|Registry)(ByName|BySlug)?$/.test([at.method, ...(at.chain ?? [])].join(" ").replace(/\s+/g, " ").split(" ").find(m => /Type|Schema|Role|Template|Definition|Catalog|Registry/.test(m)) ?? "")) return null
 	const via = at?.chain.length ? ` via ${at.chain.join(" → ")}` : ""
 
 	const write = ["PUT", "PATCH", "DELETE"].includes(route.method)

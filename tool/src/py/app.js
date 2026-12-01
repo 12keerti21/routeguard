@@ -117,7 +117,9 @@ export function pyAppRules(routes) {
 			}
 			// app.run(debug=True): the Werkzeug debugger runs code for whoever reaches it
 			if (name === "run" && isTrue(kwarg(n, "debug")) && /app|application/i.test(callObject(n)?.text ?? "")) {
-				const local = (directOnly(n) || devFile(file)) && !startedDirectly(file)
+				// host="127.0.0.1": only this machine can reach the debugger
+				const loopback = /^["'](127\.0\.0\.1|localhost)["']$/.test(kwarg(n, "host")?.text ?? "")
+				const local = ((directOnly(n) || devFile(file)) && !startedDirectly(file)) || loopback
 				out.push(finding("ERROR_LEAK", "API8:2023 Security Misconfiguration", local ? "LOW" : "HIGH", at(file, n), `app.run(debug=True): the interactive debugger lets anyone who triggers an error run code on the server.${local ? " It runs only when this file is started directly, and nothing in the repository starts it that way." : ""}`, "Never run with debug=True outside a developer's machine; read it from the environment."))
 			}
 			if (/^(FastAPI|Starlette)$/.test(name) && isTrue(kwarg(n, "debug")))

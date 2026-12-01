@@ -1,4 +1,5 @@
-import { walk, isCallNode } from "../mapper.js"
+import { readFileSync } from "node:fs"
+import { walk, isCallNode, isMemberNode } from "../mapper.js"
 import { DB_CALL, DB_WRITE, calleeName, checksBodyCredential, dbCalls, hasRole, readsIdentity, whereOf } from "./handler.js"
 
 // res.sendFile(adminIndex): the admin page itself is public, its actions need the check
@@ -21,6 +22,10 @@ function sensitiveSeverity(route, sensitive) {
 	if (/html|page|index|spa|static|view|render/i.test(route.handler)) return "LOW"
 	if (route.middleware.some(m => /api.?(key|auth)|basic/i.test(m))) return "LOW"
 	if (route.fn && dbCalls(route.fn, DB_CALL).length === 0 && dbCalls(route.fn, PAGE_ONLY).length > 0) return "LOW"
+	// GET /rest/admin/application-version, /admin/maintenance/status, /admin/openapi.json: what a client reads to draw itself
+	if (route.method === "GET" && /\/(config|configuration|application-configuration|version|application-version|status|openapi\.json|swagger\.json)$/i.test(route.path)) return "LOW"
+	// first-run setup: refused once an admin exists
+	if (route.middleware.includes("setupOnly")) return "LOW"
 	// /system/e2e/…, /mcp-registry/test/seed: test helpers, refused outside a test run
 	if (/\/(e2e|test)(\/|$)/i.test(route.path)) return "LOW"
 	// /agents/system/:agentId: "system" describes the agents, behind a login, not the operator area
@@ -82,7 +87,16 @@ export function bfla(route) {
 	// and changing shared data is usually an admin's job (catalogue items, settings)
 	// routes with an id in the path are covered by the BOLA rule
 	if (!route.auth || route.method === "GET" || /[:{]/.test(route.path) || !route.fn) return null
-	const writes = dbCalls(route.fn, DB_WRITE)
+	// POST /api/v2/public/abuse-reports: a public form
+	if (/\/public\//i.test(route.path)) return null
+	// completedAuths.delete(state): an in-memory Map, not shared data
+	const memory = new Set()
+	walk(route.fn.body, n => {
+		if (n.type === "VariableDeclarator" && n.id.type === "Identifier" && n.init?.type === "NewExpression" && /^(Map|Set|WeakMap)$/.test(n.init.callee.name)) memory.add(n.id.name)
+	})
+	const moduleMaps = route.fnPath ? [...readFileSync(route.fnPath, "utf8").matchAll(/(?:const|let|var)\s+(\w+)\s*(?::[^=]+)?=\s*new (?:Map|Set|WeakMap)\b/g)].map(m => m[1]) : []
+	moduleMaps.forEach(m => memory.add(m))
+	const writes = dbCalls(route.fn, DB_WRITE).filter(w => !(isMemberNode(w.node.callee) && w.node.callee.object.type === "Identifier" && memory.has(w.node.callee.object.name)))
 	if (writes.length === 0 || readsIdentity(route.fn, route) || checksBodyCredential(route.fn)) return null
 	// security.appendUserId() puts the caller's id in the body the record is built from
 	if (route.middleware.some(m => /(append|set|attach|inject|add)_?user/i.test(m))) return null

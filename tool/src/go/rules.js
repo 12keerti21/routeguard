@@ -59,12 +59,15 @@ export function bolaGo(route) {
 	const params = route.path.match(/[:{](\w+)/g)?.map(p => p.slice(1)) ?? []
 	if (params.length && params.every(p => SECRET_PARAM.test(p) || SHARE_PARAM.test(p))) return null
 	// reads under /public/, /anchor/, avatars and badges are for anyone; writes there still need a check
-	if (["GET", "HEAD"].includes(route.method) && /\/(public|shared?|anchor|avatars?|badges?|static|assets|js|stylesheets|css)(\/|$)/i.test(route.path)) return null
+	if (["GET", "HEAD"].includes(route.method) && /\/(public|shared?|anchor|avatars?|badges?|static|assets|js|stylesheets|css)(\/|$)|\.(png|jpe?g|gif|svg|ico|webp)(\/|$)/i.test(route.path)) return null
 	// /hooks/{id}: an incoming webhook is reached by its unguessable id, which is the credential
 	if (/\/(hooks?|webhooks?|callbacks?)\//i.test(route.path) && !route.auth) return null
 	// a signed URL or a capability check in front: the link itself is the credential
 	if (route.middleware.some(m => /signed_?url|signature|hmac|capabilit|has_?uuid|verify_?sig/i.test(m))) return null
-	if (!params.some(p => RECORD_PARAM.test(p))) return null
+	// /editorconfig/{filename}, /download/:filename: a file inside something already authorised, not a record id
+	if (!params.some(p => RECORD_PARAM.test(p) && !/^(file_?name|path|filepath|file_?path)$/i.test(p))) return null
+	// GET /profiles/:username: a public profile page
+	if (["GET", "HEAD"].includes(route.method) && /\/profiles?\/[:{]\w+[}]?$/i.test(route.path)) return null
 	const trace = traceGo(route)
 	if (trace.scoped !== false) return null
 	const { at } = trace
@@ -88,10 +91,13 @@ export function bflaGo(route) {
 	const { fn } = route.go
 	const writes = []
 	let identity = false
+	// func postUserAccessToken(c flamego.Context, viewer *database.User, …): the caller handed in by the framework
+	const callerParams = paramsOf(fn.node).filter(p => p.name && /User|Session|Claims|Principal|Identity|Account/.test(p.type) && !CARRIER_TYPE.test(p.type)).map(p => p.name)
 	walk(field(fn.node, "body"), n => {
 		if (n.type !== "call_expression") return
 		const name = calleeName(n)
 		if (/^(Create|Save|Insert|InsertOne|InsertMany|CreateInBatches)$/.test(name)) writes.push({ name, line: lineOf(n) })
+		if (callerParams.some(p => new RegExp(`\\b${p}\\b`).test(args(n).map(a => a.text).join(",")))) identity = true
 		if (/user|claims|session|principal|caller|doer|account/i.test(n.text.split("(")[0]) || /"(user\w*|uid|claims|session)"/i.test(args(n)[0]?.text ?? "")) identity = true
 	})
 	if (writes.length === 0 || identity || /user|claims|session|doer/i.test(field(fn.node, "body").text.match(/c\.(Get|MustGet|Locals)\([^)]*\)|ctx\.\w+|Value\([^)]*\)/g)?.join(" ") ?? "")) return null
@@ -172,14 +178,26 @@ export function dataExposureGo(route) {
 		const loopVars = field(range, "left")?.namedChildren.map(c => c.text) ?? []
 		if (loopVars.some(v => shaped.has(v))) shaped.add(field(range, "right")?.text)
 	})
-	// share.Password = "": the secret is cleared before the answer
+	// share.Password = "": the secret is cleared before the answer, here or one call down
+	// (h.CreateShareToken(share) clears it, webhook.Create() calls maskCredentials())
 	const cleared = new Set()
+	let masked = false
+	const clearsIn = body =>
+		walk(body, n => {
+			if (n.type === "call_expression" && /mask|redact|scrub|sanitiz|strip\w*Secret|hide\w*Secret/i.test(calleeName(n))) masked = true
+			if (n.type !== "assignment_statement") return
+			const right = field(n, "right").namedChildren[0]?.text
+			if (!['""', "nil", "''"].includes(right)) return
+			for (const l of field(n, "left").namedChildren) if (l.type === "selector_expression") cleared.add(field(l, "field").text)
+		})
+	clearsIn(field(fn.node, "body"))
 	walk(field(fn.node, "body"), n => {
-		if (n.type !== "assignment_statement") return
-		const right = field(n, "right").namedChildren[0]?.text
-		if (!['""', "nil", "''"].includes(right)) return
-		for (const l of field(n, "left").namedChildren) if (l.type === "selector_expression") cleared.add(field(l, "field").text)
+		if (n.type !== "call_expression") return
+		for (const target of ctx.resolveCall(n, local, fn.file)) clearsIn(field(target.node, "body"))
 	})
+	if (masked) return null
+	// /totp/enroll, /oauth/apps/register: the caller is shown their own new secret, once, on purpose
+	if (/\/(enroll|enrol|register|setup|generate)$/i.test(route.path)) return null
 	let hit = null
 	walk(field(fn.node, "body"), n => {
 		if (hit || n.type !== "call_expression" || !RESPOND.test(calleeName(n))) return

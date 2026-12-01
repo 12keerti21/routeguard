@@ -36,8 +36,19 @@ export function inventory(routes, root) {
 			// docs and websockets are open in every copy; a websocket signs in with its first message
 			if (/(^|\/)(swagger|docs?|openapi(\.json)?|ws|websocket|socket\.io)(\/|$)/i.test(weaker.path)) continue
 			// a handler that checks the session or the role itself: validateSession(r), ProjectMember…filter(role=…)
-			const own = (weaker.fn?.body && weaker.fnPath ? readFileSync(weaker.fnPath, "utf8").slice(weaker.fn.start, weaker.fn.end) : weaker.py?.fn?.node?.text ?? weaker.go?.fn?.node?.text) ?? ""
-			const checksItself = /session|authenticat|permission|has_perm|is_admin|member|role|validate\w*token/i.test(own)
+			let own = (weaker.fn?.body && weaker.fnPath ? readFileSync(weaker.fnPath, "utf8").slice(weaker.fn.start, weaker.fn.end) : weaker.py?.fn?.node?.text ?? weaker.go?.fn?.node?.text) ?? ""
+			// a DRF viewset's own queryset: get_queryset() filtering owner_id=self.request.user
+			if (weaker.py?.cls?.node) own += weaker.py.cls.node.text
+			// ToHTTPHandler(deps, legacyHandler.HandleGetTags, …): the method named on the registration line
+			if (weaker.go && weaker.root) {
+				const line = readFileSync(path.join(weaker.root, weaker.file), "utf8").split("\n")[weaker.line - 1] ?? ""
+				let named = ""
+				for (const [, name] of line.matchAll(/\.(Handle\w+|\w+Handler)\b/g)) for (const m of weaker.go.ctx.methods.get(name) ?? []) named += m.node.text
+				// and the method it hands over to: h.legacyHandler.ApiGetTags(w, r, …)
+				for (const [, name] of [...named.matchAll(/\.([A-Z]\w+)\(/g)].slice(0, 8)) for (const m of weaker.go.ctx.methods.get(name) ?? []) named += m.node.text
+				own += named
+			}
+			const checksItself = /session|authenticat|permission|has_perm|is_admin|member|role|validate\w*token|owner_id\s*=\s*(self\.)?request\.user/i.test(own)
 			findings.push({
 				rule: "SHADOW_ROUTE",
 				owasp: "API9:2023 Improper Inventory Management",
