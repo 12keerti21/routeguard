@@ -24,7 +24,6 @@
 		"findings": {
 			"MEDIUM BOLA GET /api/articles/:slug": "fp",
 			"MEDIUM BOLA GET /api/articles/:slug/comments": "fp",
-			"MEDIUM BOLA GET /api/profiles/:username": "fp",
 			"MEDIUM RATE_LIMIT POST /api/users/login": "tp"
 		}
 	},
@@ -35,29 +34,16 @@
 	"go/go-gitea_gitea": {
 		"routes": 1222,
 		"findings": {
-			"HIGH BOLA PUT /<prefix>/_apis/pipelines/workflows/{run_id}/artifacts/{artifact_hash}/upload": "fp",
-			"HIGH BOLA PUT /<prefix>/_apis/pipelines/workflows/{run_id}/jobs/{job_id}/steps/{step_index}/summary": "fp",
-			"MEDIUM BOLA GET /-/ownername.png/{username}": "fp",
-			"MEDIUM BOLA GET /<prefix>/_apis/pipelines/workflows/{run_id}/artifacts/{artifact_hash}/download_url": "fp",
-			"MEDIUM BOLA GET /<prefix>/_apis/pipelines/workflows/{run_id}/artifacts/{artifact_id}/download": "fp",
-			"MEDIUM RATE_LIMIT POST /api/internal/repo/{username}/{reponame}/info/lfs/locks/verify": "fp",
-			"MEDIUM RATE_LIMIT POST /api/internal/repo/{username}/{reponame}/info/lfs/verify": "fp",
 			"MEDIUM RATE_LIMIT POST /user/forgot_password": "tp",
 			"MEDIUM RATE_LIMIT POST /user/link_account_signin": "tp",
 			"MEDIUM RATE_LIMIT POST /user/link_account_signup": "tp",
 			"MEDIUM RATE_LIMIT POST /user/login": "tp",
-			"MEDIUM RATE_LIMIT POST /user/sign_up": "tp",
-			"MEDIUM RATE_LIMIT POST /{username}/{reponame}/info/lfs/locks/verify": "fp",
-			"MEDIUM RATE_LIMIT POST /{username}/{reponame}/info/lfs/verify": "fp"
+			"MEDIUM RATE_LIMIT POST /user/sign_up": "tp"
 		}
 	},
 	"go/go-vikunja_vikunja": {
 		"routes": 202,
-		"findings": {
-			"MEDIUM DATA_EXPOSURE POST /api/v1/shares/:share/auth": "fp",
-			"MEDIUM DATA_EXPOSURE POST /api/v1/user/settings/totp/enroll": "fp",
-			"MEDIUM DATA_EXPOSURE PUT /api/v1/user/settings/webhooks": "fp"
-		}
+		"findings": {}
 	},
 	"go/gothinkster_golang-gin-realworld-example-app": {
 		"routes": 27,
@@ -78,9 +64,7 @@
 	"go/mattermost_mattermost": {
 		"routes": 843,
 		"findings": {
-			"HIGH DATA_EXPOSURE POST /api/v4/oauth/apps/register": "fp",
 			"HIGH SSRF GET /api/v4/redirect_location": "fp",
-			"MEDIUM RATE_LIMIT POST /api/v4/users/email/verify": "fp",
 			"MEDIUM RATE_LIMIT POST /api/v4/users/password/reset": "fp"
 		}
 	},
@@ -112,15 +96,12 @@
 	"go/xesina_golang-echo-realworld-example-app": {
 		"routes": 20,
 		"findings": {
-			"MEDIUM BOLA GET /api/profiles/:username": "fp",
 			"MEDIUM RATE_LIMIT POST /api/users/login": "tp"
 		}
 	},
 	"py/CTFd_CTFd": {
 		"routes": 245,
-		"findings": {
-			"HIGH ERROR_LEAK (app-wide)": "fp"
-		}
+		"findings": {}
 	},
 	"py/dolevf_Damn-Vulnerable-GraphQL-Application": {
 		"routes": 11,
@@ -175,8 +156,7 @@
 	"py/paperless-ngx_paperless-ngx": {
 		"routes": 109,
 		"findings": {
-			"MEDIUM RATE_LIMIT POST /api/profile/totp": "fp",
-			"MEDIUM RATE_LIMIT POST /api/users/{pk}/deactivate_totp": "fp"
+			"MEDIUM RATE_LIMIT POST /api/profile/totp": "fp"
 		}
 	},
 	"py/tiangolo_full-stack-fastapi-template": {
@@ -205,7 +185,6 @@
 	"real/NodeBB": {
 		"routes": 100,
 		"findings": {
-			"MEDIUM ERROR_LEAK (app-wide)": "fp",
 			"MEDIUM NON_PROD_ROUTE GET /<prefix>/test": "fp",
 			"MEDIUM RATE_LIMIT POST /login": "fp",
 			"MEDIUM RATE_LIMIT POST /register": "tp"
@@ -214,9 +193,7 @@
 	"real/actual": {
 		"routes": 68,
 		"findings": {
-			"MEDIUM BFLA GET /metrics": "fp",
-			"MEDIUM BFLA POST /complete-auth": "fp",
-			"MEDIUM BFLA POST /poll-auth": "fp"
+			"MEDIUM BFLA GET /metrics": "fp"
 		}
 	},
 	"real/bulletproof-nodejs": {
@@ -232,9 +209,7 @@
 	},
 	"real/etherpad-lite": {
 		"routes": 40,
-		"findings": {
-			"HIGH BFLA GET /admin/openapi.json": "fp"
-		}
+		"findings": {}
 	},
 	"real/express-rest-boilerplate": {
 		"routes": 15,
@@ -255,9 +230,7 @@
 	},
 	"real/hackathon-starter": {
 		"routes": 103,
-		"findings": {
-			"MEDIUM SSRF GET /api/giphy": "fp"
-		}
+		"findings": {}
 	},
 	"real/hedgedoc": {
 		"routes": 56,
@@ -268,8 +241,6 @@
 	"real/juice-shop": {
 		"routes": 124,
 		"findings": {
-			"HIGH BFLA GET /rest/admin/application-configuration": "fp",
-			"HIGH BFLA GET /rest/admin/application-version": "fp",
 			"HIGH BOLA PUT /api/BasketItems/:id": "tp",
 			"HIGH DATA_EXPOSURE GET /rest/saveLoginIp": "tp",
 			"HIGH DATA_EXPOSURE POST /rest/user/reset-password": "tp",
@@ -335,17 +306,13 @@
 			"MEDIUM RATE_LIMIT POST /preview/{builder_id}/user-sources/{user_source_id}/token-auth": "tp",
 			"MEDIUM RATE_LIMIT POST /public/{slug}/auth": "tp",
 			"MEDIUM RATE_LIMIT POST /reset-password": "tp",
-			"MEDIUM RATE_LIMIT POST /token-verify": "fp",
 			"MEDIUM RATE_LIMIT POST /user-source/{user_source_id}/token-auth": "tp",
-			"MEDIUM RATE_LIMIT POST /verify-email": "fp",
 			"MEDIUM RATE_LIMIT POST /views/{slug}/public/auth": "tp"
 		}
 	},
 	"scan/gogs_gogs": {
 		"routes": 277,
 		"findings": {
-			"MEDIUM BFLA POST /api/web/repo/create": "fp",
-			"MEDIUM BFLA POST /api/web/user/settings/tokens": "fp",
 			"MEDIUM BOLA DELETE /api/web/{owner}/{repo}/editor/uploads/{uuid}": "tp",
 			"MEDIUM BOLA GET /api/v1/repos/{username}/{reponame}/editorconfig/{filename}": "fp",
 			"MEDIUM RATE_LIMIT POST /api/web/user/mfa": "tp"
@@ -356,9 +323,6 @@
 		"findings": {
 			"MEDIUM RATE_LIMIT POST /auth/reset-password/{uidb64}/{token}": "tp",
 			"MEDIUM RATE_LIMIT POST /auth/spaces/reset-password/{uidb64}/{token}": "tp",
-			"MEDIUM SHADOW_ROUTE GET /api/workspaces/{slug}/projects/{project_id}/cycles/{cycle_id}/cycle-issues/{issue_id}": "fp",
-			"MEDIUM SHADOW_ROUTE GET /api/workspaces/{slug}/stickies/{pk}": "fp",
-			"MEDIUM SHADOW_ROUTE PUT /api/workspaces/{slug}/projects/{project_id}/issues/{pk}": "fp",
 			"MEDIUM SSRF GET /api/unsplash": "tp"
 		}
 	},
@@ -368,12 +332,7 @@
 			"HIGH BFLA GET /rest/debug/multi-main-setup": "fp",
 			"MEDIUM BFLA GET /metrics": "fp",
 			"MEDIUM BFLA POST /rest/mcp-registry/test/seed": "fp",
-			"MEDIUM BOLA GET /api/v1/credentials/schema/:credentialTypeName": "fp",
-			"MEDIUM BOLA GET /rest/community-node-types/:name": "fp",
-			"MEDIUM BOLA GET /rest/roles/:slug": "fp",
-			"MEDIUM NON_PROD_ROUTE POST /rest/dev/reload": "fp",
-			"MEDIUM RATE_LIMIT POST /rest/mfa/enforce-mfa": "fp",
-			"MEDIUM UNSAFE_CONSUMPTION (app-wide)": "fp"
+			"MEDIUM NON_PROD_ROUTE POST /rest/dev/reload": "fp"
 		}
 	},
 	"scan/navidrome_navidrome": {
@@ -407,10 +366,6 @@
 	"scan2/go-shiori_shiori": {
 		"routes": 49,
 		"findings": {
-			"HIGH SHADOW_ROUTE DELETE /api/bookmarks": "fp",
-			"HIGH SHADOW_ROUTE GET /api/bookmarks": "fp",
-			"HIGH SHADOW_ROUTE GET /api/tags": "fp",
-			"HIGH SHADOW_ROUTE POST /api/bookmarks": "fp",
 			"MEDIUM RATE_LIMIT POST /api/v1/auth/login": "tp"
 		}
 	},
@@ -426,14 +381,11 @@
 			"MEDIUM DATA_EXPOSURE GET /orphaned-users": "fp",
 			"MEDIUM MASS_ASSIGNMENT POST /": "fp",
 			"MEDIUM MASS_ASSIGNMENT POST /webhook-secrets": "fp",
-			"MEDIUM MASS_ASSIGNMENT PUT /:id": "fp",
 			"MEDIUM RATE_LIMIT POST /auth/change-password": "tp",
 			"MEDIUM RATE_LIMIT POST /auth/forgot": "tp",
 			"MEDIUM RATE_LIMIT POST /auth/login": "tp",
 			"MEDIUM RATE_LIMIT POST /auth/register": "tp",
-			"MEDIUM RATE_LIMIT POST /auth/reset/:token": "tp",
-			"MEDIUM RATE_LIMIT POST /license/verify-email": "fp",
-			"MEDIUM RATE_LIMIT POST /reset": "fp"
+			"MEDIUM RATE_LIMIT POST /auth/reset/:token": "tp"
 		}
 	},
 	"scan2/hoppscotch_hoppscotch": {
@@ -443,14 +395,7 @@
 	"scan2/immich-app_immich": {
 		"routes": 323,
 		"findings": {
-			"HIGH BFLA DELETE /api/admin/database-backups": "fp",
-			"HIGH BFLA GET /api/admin/database-backups": "fp",
 			"HIGH BFLA GET /api/admin/maintenance/detect-install": "tp",
-			"HIGH BFLA GET /api/admin/maintenance/status": "fp",
-			"HIGH BFLA POST /api/admin/database-backups/start-restore": "fp",
-			"HIGH BFLA POST /api/admin/database-backups/upload": "fp",
-			"HIGH BFLA POST /api/admin/maintenance": "fp",
-			"MEDIUM ERROR_LEAK (app-wide)": "fp",
 			"MEDIUM RATE_LIMIT POST /api/admin/maintenance/login": "tp",
 			"MEDIUM RATE_LIMIT POST /api/auth/login": "tp"
 		}
@@ -458,18 +403,13 @@
 	"scan2/nocodb_nocodb": {
 		"routes": 548,
 		"findings": {
-			"MEDIUM BFLA POST /api/v2/public/abuse-reports": "fp",
-			"MEDIUM BOLA GET /dl/:param1([a-zA-Z0-9_-]+)/:param2([a-zA-Z0-9_-]+)/:filename(*)": "fp",
-			"MEDIUM BOLA GET /download/:filename(*)": "fp",
-			"MEDIUM BOLA POST /api/v2/public/export/:publicDataUuid/:exportAs": "fp",
-			"MEDIUM UNSAFE_CONSUMPTION (app-wide)": "fp"
+			"MEDIUM BOLA POST /api/v2/public/export/:publicDataUuid/:exportAs": "fp"
 		}
 	},
 	"scan2/pretix_pretix": {
 		"routes": 1110,
 		"findings": {
 			"HIGH DATA_EXPOSURE POST /{organizer}/{event}/resend": "fp",
-			"MEDIUM BOLA GET /forgot/recover": "fp",
 			"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/cart/voucher": "tp",
 			"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/w/{cart_namespace}/cart/voucher": "tp",
 			"MEDIUM BUSINESS_FLOW POST /{organizer}/{event}/{cart_namespace}/cart/voucher": "tp",

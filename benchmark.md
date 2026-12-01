@@ -340,6 +340,8 @@ benchmark (`node bench/run.js`) rescans them on every change and fails if a true
 |---|---|---|---|
 | First review | 128 | 277 | 31.6% |
 | After the fixes below | 129 | 110 | 54.0% |
+| After the second round | 129 | 85 | 60.3% |
+| After the third round | 129 | 54 | 70.5% |
 
 Two of the 128 were relabelled false for consistency: a passkey login (as Gitea's passkey login
 already was) and a profiler registered only in debug mode (as Mattermost's already was). Three
@@ -364,6 +366,22 @@ What the false findings had in common, and what changed:
   client calls with an options object.
 - **Copies that check inside the handler.** A second copy of a route with less middleware whose
   handler validates the session or membership itself.
+
+The second round: decorators that set metadata a NestJS guard in the same file reads
+(`@MaintenanceRoute()`), first-run-only routes (`@Authenticated({ setup: true })`), `err.stack`
+only when an error object goes into a response (not `Resource.stack()` or `process.send`), verify
+links (`/email/verify`, `token-verify`) and demo resets that take no code, admin-only switches, Go
+secrets cleared in a helper or masked before the answer, enrolment routes that show the caller
+their own new secret, a caller handed to a Go handler as `viewer *User`, and client values that go
+encoded into a fixed host's query string.
+
+The third round: Go checks handed only the request that read the URL's id themselves
+(`validateRunID(ctx)`), `filename` and `path` parameters, public profile pages, catalogues the app
+ships (`/node-types/:name`, `credentialTypes.getByName`), admin pages that only return a version or
+config, writes to an in-memory `Map`, public forms under `/public/`, bodies checked by a validator
+middleware, scripts and test runners, a debugger bound to `127.0.0.1`, Django's `check_token(user,
+token)`, image files, and second copies of a route whose real handler, two calls down or in the
+viewset's `get_queryset()`, checks the caller.
 
 What is left is mostly checks inside model or service layers (growthbook's `canCreate` hooks,
 navidrome's `userFilter`, Gitea's runner-task checks), records public by design (RealWorld profiles,
