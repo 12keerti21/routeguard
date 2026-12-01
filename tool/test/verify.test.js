@@ -352,3 +352,38 @@ test("a write is judged by what it did, and a catch-all page is not a route", as
 	assert.equal(by["DELETE /leaky/:id"].verdict, "CONFIRMED", "204, and the owner's note is gone")
 	assert.notEqual(by["GET /debug/pprof"].verdict, "CONFIRMED", "the same index page any unknown path gets")
 })
+
+// Tandoor's shapes: Django routes end in a slash, the app's page answers any unknown path for a signed-in
+// user, actions return an empty page to everyone, and a built-in record (group 1) is everyone's
+test("Django slashes, a signed-in catch-all, empty pages and shared records are not leaks", async () => {
+	const server = http.createServer((req, res) => {
+		const user = TOKENS[req.headers.authorization]
+		const json = (status, body) => {
+			res.writeHead(status, { "content-type": "application/json" })
+			res.end(JSON.stringify(body))
+		}
+		if (!user) return json(403, {})
+		if (req.url === "/api/recipe/1/") return user === "a" ? json(200, { id: 1, name: "a's soup" }) : json(404, {})
+		if (req.url === "/api/recipe/1/protecting/") return json(200, { count: 0, next: null, timestamp: String(Math.random()), results: [] })
+		if (req.url === "/api/group/1/") return json(200, { id: 1, name: "guest" })
+		if (req.url === "/api/group/") return json(200, [{ id: 1, name: "guest" }])
+		if (req.url === "/api/secret/1/") return json(200, { id: 1, text: "a's secret" })
+		if (req.url === "/api/secret/") return json(200, user === "a" ? [{ id: 1 }] : [])
+		res.writeHead(200, { "content-type": "text/html" })
+		res.end("<!DOCTYPE html><html><body>app</body></html>")
+	})
+	after(() => server.close())
+	await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
+	const django = (method, path) => ({ method, path, auth: true, role: false, framework: "django" })
+	const results = await verify({
+		routes: [django("GET", "/api/recipe/{pk}"), django("GET", "/api/recipe/{pk}/protecting"), django("GET", "/api/group/{pk}"), django("GET", "/api/group"), django("GET", "/api/secret/{pk}"), django("GET", "/api/secret")],
+		findings: [],
+		baseUrl: `http://127.0.0.1:${server.address().port}`,
+		config: { users: { owner: { headers: { authorization: "Bearer token-a" } }, other: { headers: { authorization: "Bearer token-b" } } }, params: { pk: "1" }, discover: false }
+	})
+	const by = Object.fromEntries(results.filter(r => !r.probe).map(r => [r.route, r.verdict]))
+	assert.equal(by["GET /api/recipe/{pk}"], "PROTECTED", "asked with the slash, not the app page behind /api/recipe/1")
+	assert.equal(by["GET /api/recipe/{pk}/protecting"], "INCONCLUSIVE", "two empty pages")
+	assert.equal(by["GET /api/group/{pk}"], "INCONCLUSIVE", "the other user's own list holds group 1")
+	assert.equal(by["GET /api/secret/{pk}"], "CONFIRMED", "only the owner lists it, and the other user reads it")
+})
