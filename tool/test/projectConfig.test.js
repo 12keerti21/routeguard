@@ -11,7 +11,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const cli = path.join(here, "../bin/cli.js")
 const fixture = path.join(here, "fixtures/configured")
 // exit 2 means findings, which these fixtures have
-const scan = (dir, ...extra) => JSON.parse(spawnSync("node", [cli, dir, "--json", ...extra], { encoding: "utf8" }).stdout)
+const scan = (dir, ...extra) => JSON.parse(spawnSync("node", [cli, dir, "--json", "--all", ...extra], { encoding: "utf8" }).stdout)
 
 test(".routeguard.json names checks, opens paths, marks share keys and skips files", () => {
 	const { routes, findings } = scan(fixture)
@@ -70,4 +70,26 @@ test("globs", () => {
 	assert.ok(globToRegExp("packages/ui/**").test("packages/ui/src/api/client.js"))
 	assert.ok(globToRegExp("**/*.test.js").test("a/b/c.test.js"))
 	assert.ok(!globToRegExp("scripts/*.py").test("scripts/sub/x.py"))
+})
+
+test("by default the scan reports what the code settles; access control waits for a running copy", () => {
+	const facts = JSON.parse(spawnSync("node", [cli, fixture, "--json"], { encoding: "utf8" }).stdout)
+	assert.ok(!facts.findings.some(f => f.rule === "BOLA"), "BOLA is a suspect")
+	assert.ok(facts.suspects.some(f => f.rule === "BOLA" && f.route === "GET /notes/:id"))
+	const plan = JSON.parse(spawnSync("node", [cli, "plan", fixture, "--json"], { encoding: "utf8" }).stdout)
+	assert.ok(plan.tests.some(t => t.route === "GET /notes/:id" && /BOLA/.test(t.suspect ?? "")), "the suspect is first in the plan")
+	assert.deepEqual(plan.params, ["id", "slug"])
+})
+
+test("plan --write leaves a starting verify.json", () => {
+	const dir = mkdtempSync(path.join(os.tmpdir(), "routeguard-"))
+	try {
+		cpSync(fixture, dir, { recursive: true })
+		execFileSync("node", [cli, "plan", dir, "--write"], { encoding: "utf8" })
+		const config = JSON.parse(readFileSync(path.join(dir, "verify.json"), "utf8"))
+		assert.ok(config.users.owner && config.users.other)
+		assert.deepEqual(Object.keys(config.params), ["id", "slug"])
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
 })

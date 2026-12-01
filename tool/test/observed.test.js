@@ -10,7 +10,7 @@ import { specRoutes } from "../src/spec.js"
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const cli = path.join(here, "../bin/cli.js")
-const scan = dir => JSON.parse(spawnSync("node", [cli, dir, "--json"], { encoding: "utf8" }).stdout)
+const scan = dir => JSON.parse(spawnSync("node", [cli, dir, "--json", "--all"], { encoding: "utf8" }).stdout)
 const temp = () => mkdtempSync(path.join(os.tmpdir(), "routeguard-"))
 
 test("verify's answers are saved, merged with earlier runs, and probes left out", () => {
